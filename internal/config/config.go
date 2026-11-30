@@ -1,41 +1,196 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"os"
+	"strconv"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
-	defaultListenAddr = "127.0.0.1:8080"
-	defaultDataDir    = "./data"
+	defaultConfigPath        = "./data/config.yaml"
+	defaultListenAddr        = "127.0.0.1:8080"
+	defaultDataDir           = "./data"
+	defaultReadHeaderTimeout = 5 * time.Second
+	defaultReadTimeout       = 15 * time.Second
+	defaultWriteTimeout      = 30 * time.Second
+	defaultIdleTimeout       = 60 * time.Second
+	defaultShutdownTimeout   = 10 * time.Second
 )
 
 type Config struct {
-	ListenAddr string
-	DataDir    string
+	Server  ServerConfig `yaml:"server"`
+	DataDir string       `yaml:"data_dir"`
+	Log     LogConfig    `yaml:"log"`
+}
+
+type ServerConfig struct {
+	ListenAddr        string        `yaml:"listen_address"`
+	ReadHeaderTimeout time.Duration `yaml:"read_header_timeout"`
+	ReadTimeout       time.Duration `yaml:"read_timeout"`
+	WriteTimeout      time.Duration `yaml:"write_timeout"`
+	IdleTimeout       time.Duration `yaml:"idle_timeout"`
+	ShutdownTimeout   time.Duration `yaml:"shutdown_timeout"`
+}
+
+type LogConfig struct {
+	Level  string `yaml:"level"`
+	Format string `yaml:"format"`
 }
 
 func Load() (Config, error) {
-	cfg := Config{
-		ListenAddr: defaultListenAddr,
-		DataDir:    defaultDataDir,
+	path := defaultConfigPath
+	required := false
+	if value, ok := os.LookupEnv("HEARTHOS_CONFIG"); ok {
+		path = value
+		required = true
+	}
+	return load(path, required, os.LookupEnv)
+}
+
+func defaultConfig() Config {
+	return Config{
+		Server: ServerConfig{
+			ListenAddr:        defaultListenAddr,
+			ReadHeaderTimeout: defaultReadHeaderTimeout,
+			ReadTimeout:       defaultReadTimeout,
+			WriteTimeout:      defaultWriteTimeout,
+			IdleTimeout:       defaultIdleTimeout,
+			ShutdownTimeout:   defaultShutdownTimeout,
+		},
+		DataDir: defaultDataDir,
+		Log: LogConfig{
+			Level:  "info",
+			Format: "text",
+		},
+	}
+}
+
+func load(path string, required bool, lookupEnv func(string) (string, bool)) (Config, error) {
+	cfg := defaultConfig()
+	if strings.TrimSpace(path) == "" {
+		return Config{}, fmt.Errorf("config path must not be empty")
 	}
 
-	if value, ok := os.LookupEnv("HEARTHOS_LISTEN_ADDR"); ok {
-		cfg.ListenAddr = value
-	}
-	if value, ok := os.LookupEnv("HEARTHOS_DATA_DIR"); ok {
-		cfg.DataDir = value
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		if !required && errors.Is(err, os.ErrNotExist) {
+			return applyEnvironment(cfg, lookupEnv)
+		}
+		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
 
-	if _, _, err := net.SplitHostPort(cfg.ListenAddr); err != nil {
-		return Config{}, fmt.Errorf("invalid listen address %q: %w", cfg.ListenAddr, err)
+	decoder := yaml.NewDecoder(bytes.NewReader(contents))
+	decoder.KnownFields(true)
+	decodeErr := decoder.Decode(&cfg)
+	if decodeErr != nil && !errors.Is(decodeErr, io.EOF) {
+		return Config{}, fmt.Errorf("parse config %q: %w", path, decodeErr)
+	}
+	if decodeErr == nil {
+		var extra any
+		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+			if err != nil {
+				return Config{}, fmt.Errorf("parse config %q: %w", path, err)
+			}
+			return Config{}, fmt.Errorf("parse config %q: multiple YAML documents are not supported", path)
+		}
+	}
+
+	return applyEnvironment(cfg, lookupEnv)
+}
+
+func applyEnvironment(cfg Config, lookupEnv func(string) (string, bool)) (Config, error) {
+	stringOverrides := []struct {
+		name   string
+		target *string
+	}{
+		{name: "HEARTHOS_LISTEN_ADDR", target: &cfg.Server.ListenAddr},
+		{name: "HEARTHOS_DATA_DIR", target: &cfg.DataDir},
+		{name: "HEARTHOS_LOG_LEVEL", target: &cfg.Log.Level},
+		{name: "HEARTHOS_LOG_FORMAT", target: &cfg.Log.Format},
+	}
+	for _, override := range stringOverrides {
+		if value, ok := lookupEnv(override.name); ok {
+			*override.target = value
+		}
+	}
+
+	durationOverrides := []struct {
+		name   string
+		target *time.Duration
+	}{
+		{name: "HEARTHOS_READ_HEADER_TIMEOUT", target: &cfg.Server.ReadHeaderTimeout},
+		{name: "HEARTHOS_READ_TIMEOUT", target: &cfg.Server.ReadTimeout},
+		{name: "HEARTHOS_WRITE_TIMEOUT", target: &cfg.Server.WriteTimeout},
+		{name: "HEARTHOS_IDLE_TIMEOUT", target: &cfg.Server.IdleTimeout},
+		{name: "HEARTHOS_SHUTDOWN_TIMEOUT", target: &cfg.Server.ShutdownTimeout},
+	}
+	for _, override := range durationOverrides {
+		if value, ok := lookupEnv(override.name); ok {
+			parsed, err := time.ParseDuration(value)
+			if err != nil {
+				return Config{}, fmt.Errorf("invalid %s value %q: %w", override.name, value, err)
+			}
+			*override.target = parsed
+		}
+	}
+
+	if err := validate(cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func validate(cfg Config) error {
+	_, port, err := net.SplitHostPort(cfg.Server.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("invalid server.listen_address %q: %w", cfg.Server.ListenAddr, err)
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil || portNumber < 1 || portNumber > 65535 {
+		return fmt.Errorf("invalid server.listen_address %q: port must be between 1 and 65535", cfg.Server.ListenAddr)
 	}
 	if strings.TrimSpace(cfg.DataDir) == "" {
-		return Config{}, fmt.Errorf("data directory must not be empty")
+		return fmt.Errorf("data_dir must not be empty")
 	}
 
-	return cfg, nil
+	timeouts := []struct {
+		name  string
+		value time.Duration
+	}{
+		{name: "server.read_header_timeout", value: cfg.Server.ReadHeaderTimeout},
+		{name: "server.read_timeout", value: cfg.Server.ReadTimeout},
+		{name: "server.write_timeout", value: cfg.Server.WriteTimeout},
+		{name: "server.idle_timeout", value: cfg.Server.IdleTimeout},
+		{name: "server.shutdown_timeout", value: cfg.Server.ShutdownTimeout},
+	}
+	for _, timeout := range timeouts {
+		if timeout.value <= 0 {
+			return fmt.Errorf("%s must be greater than zero", timeout.name)
+		}
+	}
+
+	if _, err := cfg.Log.SlogLevel(); err != nil {
+		return err
+	}
+	if cfg.Log.Format != "text" && cfg.Log.Format != "json" {
+		return fmt.Errorf("log.format must be either text or json")
+	}
+	return nil
+}
+
+func (cfg LogConfig) SlogLevel() (slog.Level, error) {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.Level)); err != nil {
+		return slog.LevelInfo, fmt.Errorf("invalid log.level %q: %w", cfg.Level, err)
+	}
+	return level, nil
 }

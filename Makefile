@@ -15,7 +15,7 @@ docker-down:
 	$(COMPOSE) down --remove-orphans
 
 test:
-	go test ./...
+	go test -race ./...
 
 test-integration:
 	go test -tags=integration ./...
@@ -25,6 +25,7 @@ lint:
 		echo "Files need formatting:"; echo "$$unformatted"; exit 1; \
 	fi
 	go vet ./...
+	golangci-lint run
 
 fmt:
 	gofmt -w .
@@ -40,4 +41,6 @@ build-pi:
 
 smoke:
 	@curl --fail --silent --show-error http://127.0.0.1:8080/api/health
+	@curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/health
 	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/
+	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/static/application.css

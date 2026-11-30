@@ -3,57 +3,103 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"hearthos/internal/config"
 	"hearthos/internal/server"
 )
 
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
 		slog.Error("server stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(ctx context.Context) error {
 	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load configuration: %w", err)
+	}
+	logger, err := newLogger(cfg.Log)
 	if err != nil {
 		return err
 	}
+	slog.SetDefault(logger)
+
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
-		return err
+		return fmt.Errorf("create data directory %q: %w", cfg.DataDir, err)
 	}
 
+	httpHandler, err := server.NewHandler(server.Options{
+		Logger: logger,
+		HealthChecker: server.HealthCheckerFunc(func(context.Context) error {
+			_, err := os.Stat(cfg.DataDir)
+			return err
+		}),
+	})
+	if err != nil {
+		return fmt.Errorf("create HTTP handler: %w", err)
+	}
 	httpServer := &http.Server{
-		Addr:              cfg.ListenAddr,
-		Handler:           server.NewHandler(),
-		ReadHeaderTimeout: 5 * time.Second,
+		Addr:              cfg.Server.ListenAddr,
+		Handler:           httpHandler,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout,
+		ReadTimeout:       cfg.Server.ReadTimeout,
+		WriteTimeout:      cfg.Server.WriteTimeout,
+		IdleTimeout:       cfg.Server.IdleTimeout,
 	}
-
-	shutdownContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	serverError := make(chan error, 1)
 	go func() {
-		slog.Info("server started", "address", cfg.ListenAddr, "data_dir", cfg.DataDir)
+		logger.Info("server started", "address", cfg.Server.ListenAddr, "data_dir", cfg.DataDir)
 		serverError <- httpServer.ListenAndServe()
 	}()
 
 	select {
-	case <-shutdownContext.Done():
-		shutdownDeadline, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	case <-ctx.Done():
+		shutdownContext, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
 		defer cancel()
-		return httpServer.Shutdown(shutdownDeadline)
+		if err := httpServer.Shutdown(shutdownContext); err != nil {
+			_ = httpServer.Close()
+			serveErr := <-serverError
+			if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				return errors.Join(fmt.Errorf("shut down HTTP server: %w", err), fmt.Errorf("serve HTTP: %w", serveErr))
+			}
+			return fmt.Errorf("shut down HTTP server: %w", err)
+		}
+		if err := <-serverError; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve HTTP: %w", err)
+		}
+		logger.Info("server stopped gracefully")
+		return nil
 	case err := <-serverError:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
-		return err
+		return fmt.Errorf("serve HTTP: %w", err)
 	}
+}
+
+func newLogger(cfg config.LogConfig) (*slog.Logger, error) {
+	level, err := cfg.SlogLevel()
+	if err != nil {
+		return nil, err
+	}
+	options := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler
+	if cfg.Format == "json" {
+		handler = slog.NewJSONHandler(os.Stdout, options)
+	} else {
+		handler = slog.NewTextHandler(os.Stdout, options)
+	}
+	return slog.New(handler), nil
 }

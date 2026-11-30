@@ -114,20 +114,20 @@ Every integration test must create uniquely named, test-labeled resources and cl
 
 ### Work
 
-- [ ] Implement YAML configuration with environment-variable overrides and validation.
-- [ ] Add `slog`, request logging, panic recovery, request IDs, timeouts, and graceful shutdown.
-- [ ] Add embedded static/template serving and consistent error responses.
-- [ ] Implement `GET /api/health` and API versioning conventions.
-- [ ] Define domain errors and map not-found, validation, conflict, unavailable, and internal errors correctly.
-- [ ] Add fake implementations and the initial unit-test structure.
-- [ ] Configure formatting, `go vet`, golangci-lint, and race-enabled tests.
+- [x] Implement YAML configuration with environment-variable overrides and validation.
+- [x] Add `slog`, request logging, panic recovery, request IDs, timeouts, and graceful shutdown.
+- [x] Add embedded static/template serving and consistent error responses.
+- [x] Implement `GET /api/health` and API versioning conventions.
+- [x] Define domain errors and map not-found, validation, conflict, unavailable, and internal errors correctly.
+- [x] Add fake implementations and the initial unit-test structure.
+- [x] Configure formatting, `go vet`, golangci-lint, and race-enabled tests.
 
 ### Exit criteria
 
-- [ ] Invalid configuration fails at startup with a useful message.
-- [ ] Health checks work in native and Docker modes.
-- [ ] Shutdown stops HTTP listeners and background workers without leaked goroutines.
-- [ ] `make test`, `go test -race ./...`, and `make lint` pass.
+- [x] Invalid configuration fails at startup with a useful message.
+- [x] Health checks work in native and Docker modes.
+- [x] Shutdown stops HTTP listeners and background workers without leaked goroutines.
+- [x] `make test`, `go test -race ./...`, and `make lint` pass.
 
 ## Stage 2 — Implement the design system and application shell
 
