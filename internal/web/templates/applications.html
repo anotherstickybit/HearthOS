@@ -1,0 +1,23 @@
+{{define "applications"}}
+<div class="page-heading">
+    <div><span class="eyebrow">Контейнеры</span><h1>Приложения</h1><p>{{.Description}}</p></div>
+    <div class="button-group"><button class="button button--secondary" type="button" @click="$dispatch('toast', { message: 'Настройка qBittorrent открыта в демонстрационном режиме', tone: 'success' })">{{template "icon" "plus"}}qBittorrent</button><button class="button button--primary" type="button" @click="$dispatch('toast', { message: 'Настройка Plex открыта в демонстрационном режиме', tone: 'success' })">{{template "icon" "plus"}}Plex</button></div>
+</div>
+<div class="summary-grid">
+    <div class="summary-card"><span>Всего приложений</span><strong>3</strong><small>2 управляются HearthOS</small></div>
+    <div class="summary-card"><span>Работают</span><strong class="text-success">2</strong><small>Все основные сервисы доступны</small></div>
+    <div class="summary-card"><span>Использование памяти</span><strong>902 МБ</strong><small>Из 8 ГБ оперативной памяти</small></div>
+</div>
+<section class="card table-card">
+    {{template "section-heading" dict "Title" "Все приложения" "Description" "Внешние контейнеры доступны только для просмотра"}}
+    <div class="table-wrap"><table><thead><tr><th>Приложение</th><th>Состояние</th><th>Образ</th><th>Ресурсы</th><th>Порты</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>{{range .Applications}}<tr>
+        <td><div class="table-app"><span class="app-icon app-icon--{{.Slug}}">{{template "icon" "apps"}}</span><div><strong>{{.Name}}</strong><small>v{{.Version}}</small></div></div></td>
+        <td>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</td><td><span class="mono">{{.Image}}</span></td><td>{{.Resources}}</td><td class="mono">{{.Ports}}</td>
+        <td><div class="row-actions">{{if .Managed}}<button class="icon-button" type="button" aria-label="Перезапустить {{.Name}}" @click="$dispatch('toast', { message: '{{.Name}}: перезапуск запланирован', tone: 'success' })">{{template "icon" "refresh"}}</button><button class="icon-button icon-button--danger" type="button" aria-label="Остановить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Остановить {{.Name}}?', message: 'Сервис станет недоступен до повторного запуска.', confirmLabel: 'Остановить', successMessage: '{{.Name}}: остановка запланирована' })">{{template "icon" "stop"}}</button>{{else}}<button class="icon-button" type="button" disabled title="Внешний контейнер доступен только для просмотра" aria-label="Управление {{.Name}} недоступно">{{template "icon" "more"}}</button>{{end}}</div></td>
+    </tr>{{end}}</tbody></table></div>
+</section>
+{{range .Applications}}{{if .Selected}}<section class="details-grid">
+    <div class="card"><div class="details-title"><div><span class="eyebrow">Выбрано</span><h2>{{.Name}}</h2></div>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</div><dl class="details-list"><div><dt>Образ</dt><dd class="mono">{{.Image}}:{{.Version}}</dd></div><div><dt>Порты</dt><dd>{{.Ports}}</dd></div><div><dt>Проект</dt><dd class="mono">hearthos-{{.Slug}}</dd></div><div><dt>Владелец</dt><dd>HearthOS</dd></div></dl></div>
+    {{template "log-panel" .Logs}}
+</section>{{end}}{{end}}
+{{end}}

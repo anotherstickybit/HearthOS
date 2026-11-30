@@ -49,15 +49,94 @@ func TestHealthFailureUsesUnavailableError(t *testing.T) {
 	}
 }
 
-func TestEmbeddedIndexAndStaticFiles(t *testing.T) {
+func TestMVPRoutesAndLocalAssets(t *testing.T) {
 	handler := newTestHandler(t, fakeHealthChecker{})
-	index := performRequest(handler, http.MethodGet, "/")
-	if index.Code != http.StatusOK || !strings.Contains(index.Body.String(), "Сервер запущен") {
-		t.Fatalf("index response = %d %s", index.Code, index.Body.String())
+	tests := []struct {
+		path    string
+		heading string
+	}{
+		{path: "/", heading: "Панель управления"},
+		{path: "/dashboard", heading: "Панель управления"},
+		{path: "/applications", heading: "Приложения"},
+		{path: "/downloads", heading: "Загрузки"},
+		{path: "/files", heading: "Файлы"},
+		{path: "/settings", heading: "Настройки"},
 	}
-	css := performRequest(handler, http.MethodGet, "/static/application.css")
-	if css.Code != http.StatusOK || !strings.Contains(css.Body.String(), "font-family") {
-		t.Fatalf("CSS response = %d %s", css.Code, css.Body.String())
+	for _, test := range tests {
+		t.Run(test.path, func(t *testing.T) {
+			response := performRequest(handler, http.MethodGet, test.path)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+			}
+			body := response.Body.String()
+			for _, expected := range []string{"<html lang=\"ru\"", "<h1>" + test.heading + "</h1>", "HearthOS", "id=\"page-content\""} {
+				if !strings.Contains(body, expected) {
+					t.Errorf("response does not contain %q", expected)
+				}
+			}
+			for _, excluded := range []string{">Каталог<", "Catalog", "app-store", "/catalog", "cdn.", "unpkg.com", "jsdelivr.net"} {
+				if strings.Contains(body, excluded) {
+					t.Errorf("response contains excluded content %q", excluded)
+				}
+			}
+			if count := strings.Count(body, "<a class=\"nav-link"); count != 5 {
+				t.Errorf("navigation link count = %d, want 5", count)
+			}
+		})
+	}
+
+	for _, asset := range []string{"/static/application.css", "/static/application.js", "/static/vendor/htmx.min.js", "/static/vendor/alpine.min.js"} {
+		response := performRequest(handler, http.MethodGet, asset)
+		if response.Code != http.StatusOK || response.Body.Len() == 0 {
+			t.Errorf("asset %s: status = %d, bytes = %d", asset, response.Code, response.Body.Len())
+		}
+	}
+}
+
+func TestHTMXFragmentsUseSharedPageMarkup(t *testing.T) {
+	handler := newTestHandler(t, fakeHealthChecker{})
+	for _, path := range []string{"/dashboard", "/applications", "/downloads", "/files", "/settings"} {
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
+			request.Header.Set("HX-Request", "true")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+			}
+			body := response.Body.String()
+			for _, expected := range []string{"id=\"page-title\" hx-swap-oob=\"true\"", "id=\"topbar-section\"", "id=\"main-navigation\"", "hx-swap-oob=\"true\"", "hx-get=\"" + path + "\"", "aria-current=\"page\""} {
+				if !strings.Contains(body, expected) {
+					t.Errorf("fragment does not contain %q", expected)
+				}
+			}
+			for _, excluded := range []string{"<html", "<body", "id=\"page-content\""} {
+				if strings.Contains(body, excluded) {
+					t.Errorf("fragment contains full-document markup %q", excluded)
+				}
+			}
+			if response.Header().Get("Vary") != "HX-Request" {
+				t.Errorf("Vary = %q", response.Header().Get("Vary"))
+			}
+
+			full := performRequest(handler, http.MethodGet, path).Body.String()
+			start := strings.Index(full, "<main id=\"page-content\"")
+			end := strings.LastIndex(full, "</main>")
+			if start < 0 || end < 0 {
+				t.Fatal("full page main element is missing")
+			}
+			contentStart := strings.Index(full[start:end], ">") + start + 1
+			fullContent := strings.TrimSpace(full[contentStart:end])
+			fragmentContent := strings.TrimSpace(body[strings.Index(body, "</nav>")+len("</nav>"):])
+			if fullContent != fragmentContent {
+				difference := 0
+				for difference < len(fullContent) && difference < len(fragmentContent) && fullContent[difference] == fragmentContent[difference] {
+					difference++
+				}
+				start := max(0, difference-40)
+				t.Errorf("full-page and htmx fragment content differ at %d: full %q, fragment %q", difference, fullContent[start:min(len(fullContent), difference+80)], fragmentContent[start:min(len(fragmentContent), difference+80)])
+			}
+		})
 	}
 }
 

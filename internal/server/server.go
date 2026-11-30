@@ -37,7 +37,7 @@ type Options struct {
 type handler struct {
 	logger        *slog.Logger
 	healthChecker HealthChecker
-	index         *template.Template
+	templates     *template.Template
 }
 
 func NewHandler(options Options) (http.Handler, error) {
@@ -48,7 +48,7 @@ func NewHandler(options Options) (http.Handler, error) {
 		options.HealthChecker = HealthCheckerFunc(func(context.Context) error { return nil })
 	}
 
-	index, err := web.IndexTemplate()
+	templates, err := web.Templates()
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func NewHandler(options Options) (http.Handler, error) {
 	h := &handler{
 		logger:        options.Logger,
 		healthChecker: options.HealthChecker,
-		index:         index,
+		templates:     templates,
 	}
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
@@ -68,7 +68,9 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Use(requestLogging(options.Logger))
 	router.Use(recovery(options.Logger))
 
-	router.Get("/", h.handleIndex)
+	for _, path := range []string{"/", "/dashboard", "/applications", "/downloads", "/files", "/settings"} {
+		router.Get(path, h.handlePage)
+	}
 	router.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(staticFiles)))
 	router.Get("/api/health", h.handleHealth)
 	router.Get("/api/v1/health", h.handleHealth)
@@ -82,14 +84,20 @@ func NewHandler(options Options) (http.Handler, error) {
 	return router, nil
 }
 
-func (h *handler) handleIndex(w http.ResponseWriter, r *http.Request) {
+func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
+	templateName := "layout"
+	if r.Header.Get("HX-Request") == "true" {
+		templateName = "fragment"
+	}
+	data := newPageData(r.URL.Path)
 	var contents bytes.Buffer
-	if err := h.index.Execute(&contents, nil); err != nil {
-		h.logger.Error("render index", "request_id", middleware.GetReqID(r.Context()), "error", err)
+	if err := h.templates.ExecuteTemplate(&contents, templateName, data); err != nil {
+		h.logger.Error("render page", "request_id", middleware.GetReqID(r.Context()), "template", templateName, "error", err)
 		respondError(w, r, domain.ErrInternal)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Vary", "HX-Request")
 	_, _ = w.Write(contents.Bytes())
 }
 

@@ -1,0 +1,86 @@
+{{define "layout"}}<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <title id="page-title">{{.Title}} — HearthOS</title>
+    <script>
+        try {
+            document.documentElement.dataset.theme = localStorage.getItem('hearthos-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        } catch (_) {
+            document.documentElement.dataset.theme = 'dark';
+        }
+    </script>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/static/application.css">
+    <script src="/static/vendor/htmx.min.js" defer></script>
+    <script src="/static/application.js" defer></script>
+    <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body x-data="{ mobileNav: false }" x-on:htmx:after-swap.window="mobileNav = false">
+    <a class="skip-link" href="#page-content">К содержимому</a>
+    <div class="app-shell">
+        <aside class="sidebar" :class="{ 'sidebar--open': mobileNav }" aria-label="Основная панель">
+            <div class="sidebar__brand">
+                <a class="brand" href="/dashboard" hx-get="/dashboard" hx-target="#page-content" hx-push-url="true" aria-label="HearthOS — панель управления">
+                    <svg class="brand__mark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M20 4 34 14v16l-14 7L6 30V14L20 4Z" stroke="currentColor" stroke-width="2.4"/><path d="M20 12c1 4-4 5-4 10a6 6 0 0 0 12 0c0-3-2-5-4-7 0 4-2 5-3 5 1-4-1-8-1-8Z" fill="currentColor"/></svg>
+                    <span>HearthOS</span>
+                </a>
+                <button class="icon-button sidebar__close" type="button" @click="mobileNav = false" aria-label="Закрыть меню">{{template "icon" "x"}}</button>
+            </div>
+            {{template "navigation" .}}
+            <div class="sidebar__status">
+                <div class="server-status"><span class="status-dot"></span><div><strong>Домашний сервер</strong><span>В сети · 12 дней</span></div></div>
+                <span class="version">HearthOS 0.1.0</span>
+            </div>
+        </aside>
+        <button class="sidebar-overlay" type="button" x-show="mobileNav" x-cloak @click="mobileNav = false" aria-label="Закрыть меню"></button>
+        <div class="workspace">
+            <header class="topbar">
+                <div class="topbar__left">
+                    <button class="icon-button mobile-menu" type="button" @click="mobileNav = true" aria-label="Открыть меню">{{template "icon" "menu"}}</button>
+                    <span id="topbar-section" class="topbar__section">{{.Title}}</span>
+                </div>
+                <div class="topbar__actions">
+                    <span class="demo-label">Демо-данные</span>
+                    <div x-data="themeToggle">
+                        <button class="icon-button theme-toggle" type="button" @click="toggle" :aria-label="theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'" :aria-pressed="theme === 'light'">
+                            <span class="theme-toggle__sun">{{template "icon" "sun"}}</span>
+                            <span class="theme-toggle__moon">{{template "icon" "moon"}}</span>
+                        </button>
+                    </div>
+                    <div class="avatar" aria-label="Пользователь: владелец">М</div>
+                </div>
+            </header>
+            <div class="loading-bar htmx-indicator" role="status" aria-label="Загрузка"><span></span></div>
+            <main id="page-content" class="page-content" tabindex="-1">
+                {{template "page-content" .}}
+            </main>
+            <footer class="footer"><span>HearthOS</span><span>Ваш дом. Ваши данные.</span></footer>
+        </div>
+    </div>
+    {{template "confirm-dialog"}}
+    {{template "toast-stack"}}
+</body>
+</html>{{end}}
+
+{{define "fragment"}}<title id="page-title" hx-swap-oob="true">{{.Title}} — HearthOS</title>
+<span id="topbar-section" class="topbar__section" hx-swap-oob="true">{{.Title}}</span>
+{{template "navigation-oob" .}}
+{{template "page-content" .}}{{end}}
+
+{{define "page-content"}}{{if eq .ContentTemplate "dashboard"}}{{template "dashboard" .}}{{else if eq .ContentTemplate "applications"}}{{template "applications" .}}{{else if eq .ContentTemplate "downloads"}}{{template "downloads" .}}{{else if eq .ContentTemplate "files"}}{{template "files" .}}{{else if eq .ContentTemplate "settings"}}{{template "settings" .}}{{end}}{{end}}
+
+{{define "navigation"}}<nav id="main-navigation" class="navigation" aria-label="Основная навигация">{{template "navigation-items" .}}</nav>{{end}}
+{{define "navigation-oob"}}<nav id="main-navigation" class="navigation" aria-label="Основная навигация" hx-swap-oob="true">{{template "navigation-items" .}}</nav>{{end}}
+{{define "navigation-items"}}
+    <span class="navigation__label">Рабочее пространство</span>
+    {{template "nav-link" dict "Path" "/dashboard" "Icon" "dashboard" "Label" "Панель управления" "Active" (eq .ActivePath "/dashboard")}}
+    {{template "nav-link" dict "Path" "/applications" "Icon" "apps" "Label" "Приложения" "Active" (eq .ActivePath "/applications")}}
+    {{template "nav-link" dict "Path" "/downloads" "Icon" "downloads" "Label" "Загрузки" "Active" (eq .ActivePath "/downloads")}}
+    {{template "nav-link" dict "Path" "/files" "Icon" "files" "Label" "Файлы" "Active" (eq .ActivePath "/files")}}
+    <span class="navigation__label navigation__label--secondary">Система</span>
+    {{template "nav-link" dict "Path" "/settings" "Icon" "settings" "Label" "Настройки" "Active" (eq .ActivePath "/settings")}}
+{{end}}
+{{define "nav-link"}}<a class="nav-link{{if .Active}} nav-link--active{{end}}" href="{{.Path}}" hx-get="{{.Path}}" hx-target="#page-content" hx-push-url="true" {{if .Active}}aria-current="page"{{end}}>{{template "icon" .Icon}}<span>{{.Label}}</span>{{if .Active}}<span class="nav-link__indicator"></span>{{end}}</a>{{end}}

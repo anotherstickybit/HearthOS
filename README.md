@@ -1,6 +1,6 @@
 # HearthOS
 
-HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the Stage 1 backend foundation and placeholder web page.
+HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the Stage 2 application shell with five screens backed by fake view models.
 
 ## Local development
 
@@ -23,6 +23,14 @@ make docker-down
 ```
 
 The native server defaults to `127.0.0.1:8080` and `./data`. The container listens on all interfaces only inside its isolated container network; Compose publishes it exclusively on `127.0.0.1:8080`.
+
+## Application shell
+
+The Russian-language UI exposes Dashboard, Applications, Downloads, Files, and Settings at `/dashboard`, `/applications`, `/downloads`, `/files`, and `/settings`. The root path renders the dashboard. No application catalog or store route is included.
+
+Dark and light themes follow the system preference initially and persist an explicit choice in the browser's `hearthos-theme` local-storage key. Shared Go templates provide navigation, cards, tables, badges, forms, dialogs, toasts, progress bars, tabs, empty/error/loading states, and log panels. Navigation uses htmx fragments; browser refreshes render the same page content as a full document.
+
+htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. The current data is demonstrational and does not perform Docker, torrent, file, or settings mutations.
 
 ## Configuration
 

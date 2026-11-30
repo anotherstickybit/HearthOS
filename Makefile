@@ -42,5 +42,10 @@ build-pi:
 smoke:
 	@curl --fail --silent --show-error http://127.0.0.1:8080/api/health
 	@curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/health
-	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/
+	@for path in / /dashboard /applications /downloads /files /settings; do \
+		curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:8080$$path" || exit 1; \
+	done
 	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/static/application.css
+	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/static/application.js
+	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/static/vendor/htmx.min.js
+	@curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/static/vendor/alpine.min.js

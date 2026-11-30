@@ -135,23 +135,25 @@ Use the `.fig` file as the visual reference. The MVP implements Dashboard, Appli
 
 ### Work
 
-- [ ] Extract shared colors, typography, spacing, radii, borders, icon sizes, and progress/status styles into reusable CSS tokens.
-- [ ] Use locally built/vendored CSS and JavaScript assets; do not depend on a CDN at runtime.
-- [ ] Build the shared Go-template layout, header, navigation, content containers, and active-page states.
-- [ ] Implement reusable cards, tables, buttons, badges, forms, dialogs, toasts, progress bars, tabs, and log panels.
-- [ ] Implement dark and light themes with a persisted user preference.
-- [ ] Add loading, empty, error, success, disabled, and confirmation states to shared components.
-- [ ] Create the five MVP routes with fake view models so the complete navigation can be reviewed before backend integration.
-- [ ] Use **HearthOS** consistently in the logo, navigation, page titles, and user-facing text.
-- [ ] Check keyboard navigation, visible focus, contrast, dialogs, and usable narrow-screen behavior.
+- [x] Extract shared colors, typography, spacing, radii, borders, icon sizes, and progress/status styles into reusable CSS tokens.
+- [x] Use locally built/vendored CSS and JavaScript assets; do not depend on a CDN at runtime.
+- [x] Build the shared Go-template layout, header, navigation, content containers, and active-page states.
+- [x] Implement reusable cards, tables, buttons, badges, forms, dialogs, toasts, progress bars, tabs, and log panels.
+- [x] Implement dark and light themes with a persisted user preference.
+- [x] Add loading, empty, error, success, disabled, and confirmation states to shared components.
+- [x] Create the five MVP routes with fake view models so the complete navigation can be reviewed before backend integration.
+- [x] Use **HearthOS** consistently in the logo, navigation, page titles, and user-facing text.
+- [x] Check keyboard navigation, visible focus, contrast, dialogs, and usable narrow-screen behavior.
 
 ### Exit criteria
 
 - [ ] All five MVP screens can be opened locally and visually compared with the corresponding design screens in both themes.
-- [ ] No Catalog/app-store link or placeholder is exposed in the MVP navigation.
-- [ ] Shared components are reused rather than duplicated page by page.
-- [ ] Browser refreshes and htmx fragment updates produce consistent markup.
-- [ ] No external CDN request is required after startup.
+- [x] No Catalog/app-store link or placeholder is exposed in the MVP navigation.
+- [x] Shared components are reused rather than duplicated page by page.
+- [x] Browser refreshes and htmx fragment updates produce consistent markup.
+- [x] No external CDN request is required after startup.
+
+All five screens and both themes were verified in Chrome in native and Docker modes. Comparison with the source design remains pending because the referenced `.fig` file is not present in the repository.
 
 ## Stage 3 — Live metrics and dashboard
 

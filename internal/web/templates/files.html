@@ -1,0 +1,17 @@
+{{define "files"}}
+<div class="page-heading">
+    <div><span class="eyebrow">Медиатека</span><h1>Файлы</h1><p>{{.Description}}</p></div>
+    <form x-data @submit.prevent="$dispatch('toast', { message: 'Файл добавлен в демонстрационную очередь загрузки', tone: 'success' }); $refs.upload.value = ''"><input class="sr-only" id="upload" x-ref="upload" type="file" required @change="$el.form.requestSubmit()"><label class="button button--primary" for="upload">{{template "icon" "upload"}}Загрузить файл</label></form>
+</div>
+<div class="storage-banner card"><span class="storage-banner__icon">{{template "icon" "drive"}}</span><div><div class="storage-banner__top"><strong>Основное хранилище</strong><span>1,2 ТБ из 2 ТБ</span></div>{{template "progress-bar" dict "Percent" 60 "Tone" "accent" "Label" "Использование хранилища"}}<small>Свободно 0,8 ТБ · /mnt/ssd/media</small></div></div>
+<div class="files-layout">
+    <aside class="card folder-tree" aria-label="Каталоги"><h2>Каталоги</h2><button class="folder-tree__item folder-tree__item--active" type="button">{{template "icon" "folder"}}<span>Медиатека</span></button><button class="folder-tree__item folder-tree__item--nested" type="button">{{template "icon" "film"}}<span>Фильмы</span></button><button class="folder-tree__item folder-tree__item--nested" type="button">{{template "icon" "files"}}<span>Сериалы</span></button><button class="folder-tree__item" type="button">{{template "icon" "downloads"}}<span>Загрузки</span></button></aside>
+    <section class="card table-card files-browser" x-data="{ query: '' }">
+        <div class="files-toolbar"><nav class="breadcrumbs" aria-label="Путь"><a href="/files">Медиатека</a>{{template "icon" "chevron"}}<span aria-current="page">Фильмы</span></nav><label class="search-field"><span class="sr-only">Поиск файлов</span>{{template "icon" "search"}}<input type="search" placeholder="Найти файл…" x-model="query"></label></div>
+        <div class="table-wrap"><table><thead><tr><th>Имя</th><th>Размер</th><th>Изменён</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>{{range .Files}}<tr x-show="$el.textContent.toLowerCase().includes(query.toLowerCase())">
+            <td><button class="file-name" type="button"><span class="file-icon file-icon--{{.Icon}}">{{template "icon" .Icon}}</span><span><strong>{{.Name}}</strong><small>{{.Kind}}</small></span></button></td><td>{{.Size}}</td><td>{{.Modified}}</td><td><div class="row-actions"><button class="icon-button" type="button" aria-label="Другие действия: {{.Name}}" @click="$dispatch('toast', { message: 'Действия с файлом доступны в демонстрационном режиме', tone: 'success' })">{{template "icon" "more"}}</button><button class="icon-button icon-button--danger" type="button" aria-label="Удалить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Удалить файл?', message: '{{.Name}} будет удалён без возможности восстановления.', confirmLabel: 'Удалить', successMessage: 'Удаление файла запланировано' })">{{template "icon" "trash"}}</button></div></td>
+        </tr>{{end}}</tbody></table></div>
+        <div class="empty-search" x-show="query.length > 0" x-cloak>{{template "empty-state" dict "Icon" "search" "Title" "Проверьте результаты" "Description" "Если список пуст, измените поисковый запрос."}}</div>
+    </section>
+</div>
+{{end}}

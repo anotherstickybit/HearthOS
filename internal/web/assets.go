@@ -11,12 +11,28 @@ import (
 //go:embed templates/*.html static/*
 var embeddedFiles embed.FS
 
-func IndexTemplate() (*template.Template, error) {
-	index, err := template.New("index.html").ParseFS(embeddedFiles, "templates/index.html")
-	if err != nil {
-		return nil, fmt.Errorf("parse embedded index template: %w", err)
+func Templates() (*template.Template, error) {
+	functions := template.FuncMap{
+		"dict": func(values ...any) (map[string]any, error) {
+			if len(values)%2 != 0 {
+				return nil, fmt.Errorf("dict requires key-value pairs")
+			}
+			result := make(map[string]any, len(values)/2)
+			for index := 0; index < len(values); index += 2 {
+				key, ok := values[index].(string)
+				if !ok {
+					return nil, fmt.Errorf("dict key at position %d is not a string", index)
+				}
+				result[key] = values[index+1]
+			}
+			return result, nil
+		},
 	}
-	return index, nil
+	templates, err := template.New("hearthos").Funcs(functions).ParseFS(embeddedFiles, "templates/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("parse embedded templates: %w", err)
+	}
+	return templates, nil
 }
 
 func StaticFiles() (http.FileSystem, error) {

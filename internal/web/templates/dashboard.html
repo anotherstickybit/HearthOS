@@ -1,0 +1,31 @@
+{{define "dashboard"}}
+<div class="page-heading">
+    <div><span class="eyebrow">Обзор системы</span><h1>Панель управления</h1><p>{{.Description}}</p></div>
+    <button class="button button--secondary" type="button" @click="$dispatch('toast', { message: 'Данные обновлены', tone: 'success' })">{{template "icon" "refresh"}}Обновить</button>
+</div>
+<section class="metrics-grid" aria-label="Состояние системы">{{range .Metrics}}{{template "metric-card" .}}{{end}}</section>
+<div class="dashboard-grid">
+    <section class="card dashboard-grid__wide">
+        {{template "section-heading" dict "Title" "Приложения" "Description" "Состояние основных сервисов" "Action" "/applications" "ActionLabel" "Все приложения"}}
+        <div class="service-list">{{range .Applications}}<a class="service-row" href="/applications" hx-get="/applications" hx-target="#page-content" hx-push-url="true">
+            <span class="app-icon app-icon--{{.Slug}}">{{template "icon" "apps"}}</span>
+            <span class="service-row__name"><strong>{{.Name}}</strong><small>{{.Image}}</small></span>
+            {{template "status-badge" dict "Label" .Status "Tone" .Tone}}
+            <span class="service-row__metric">{{.Resources}}</span>
+            {{template "icon" "chevron"}}
+        </a>{{end}}</div>
+    </section>
+    <section class="card">
+        {{template "section-heading" dict "Title" "Система" "Description" "Raspberry Pi 4"}}
+        <dl class="details-list"><div><dt>Время работы</dt><dd>12 дн. 4 ч.</dd></div><div><dt>Температура</dt><dd>47,8 °C</dd></div><div><dt>Версия ОС</dt><dd>Linux 6.12 · arm64</dd></div><div><dt>Docker</dt><dd>{{template "status-badge" dict "Label" "Подключён" "Tone" "success"}}</dd></div></dl>
+    </section>
+    <section class="card dashboard-grid__wide">
+        {{template "section-heading" dict "Title" "Активные загрузки" "Description" "2 активные · 11,8 МБ/с" "Action" "/downloads" "ActionLabel" "Все загрузки"}}
+        <div class="download-list">{{range .Downloads}}{{if ne .Status "Ошибка"}}<div class="download-row"><div class="download-row__top"><strong>{{.Name}}</strong><span>{{.Percent}}%</span></div><div class="download-row__meta"><span>{{.Size}}</span><span>{{.Speed}}</span><span>Осталось {{.ETA}}</span></div>{{template "progress-bar" dict "Percent" .Percent "Tone" "accent" "Label" .Name}}</div>{{end}}{{end}}</div>
+    </section>
+    <section class="card">
+        {{template "section-heading" dict "Title" "Импорт медиа" "Description" "Автоматическая обработка"}}
+        {{template "empty-state" dict "Icon" "film" "Title" "Очередь пуста" "Description" "Завершённые загрузки появятся здесь перед импортом в Plex."}}
+    </section>
+</div>
+{{end}}

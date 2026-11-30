@@ -1,0 +1,23 @@
+{{define "downloads"}}
+<div class="page-heading">
+    <div><span class="eyebrow">qBittorrent</span><h1>Загрузки</h1><p>{{.Description}}</p></div>
+    <span class="connection-label"><span class="status-dot"></span>qBittorrent подключён</span>
+</div>
+<div x-data="{ magnet: '' }">
+    <form class="card magnet-form" @submit.prevent="$dispatch('toast', { message: 'Загрузка добавлена в демонстрационную очередь', tone: 'success' }); magnet = ''">
+        <label for="magnet">Добавить magnet-ссылку</label><div class="magnet-form__row"><input id="magnet" name="magnet" type="text" x-model="magnet" placeholder="magnet:?xt=urn:btih:…" required><button class="button button--primary" type="submit" :disabled="magnet.length === 0">{{template "icon" "plus"}}Добавить</button></div>
+    </form>
+</div>
+<div class="summary-grid summary-grid--four">
+    <div class="summary-card"><span>Активные</span><strong>2</strong><small>1 ожидает импорта</small></div><div class="summary-card"><span>Скорость загрузки</span><strong>11,8 <small>МБ/с</small></strong><small>Лимит не задан</small></div><div class="summary-card"><span>Скорость отдачи</span><strong>0,6 <small>МБ/с</small></strong><small>3 раздачи</small></div><div class="summary-card"><span>Завершено сегодня</span><strong>7</strong><small>84,2 ГБ</small></div>
+</div>
+<section class="card table-card">
+    {{template "section-heading" dict "Title" "Очередь загрузок" "Description" "Обновлено только что"}}
+    {{template "loading-state"}}
+    <div class="table-wrap"><table><thead><tr><th>Название</th><th>Состояние</th><th>Прогресс</th><th>Скорость</th><th>Осталось</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>{{range .Downloads}}<tr>
+        <td class="download-name"><strong>{{.Name}}</strong><small>{{.Size}}</small></td><td>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</td>
+        <td><div class="table-progress"><div><span>{{.Percent}}%</span></div>{{template "progress-bar" dict "Percent" .Percent "Tone" .Tone "Label" .Name}}</div></td><td>{{.Speed}}</td><td>{{.ETA}}</td>
+        <td><div class="row-actions"><button class="icon-button" type="button" aria-label="Приостановить {{.Name}}" @click="$dispatch('toast', { message: 'Загрузка приостановлена', tone: 'success' })">{{template "icon" "pause"}}</button><button class="icon-button icon-button--danger" type="button" aria-label="Удалить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Удалить загрузку?', message: 'Загруженные файлы останутся на диске.', confirmLabel: 'Удалить', successMessage: 'Загрузка удалена из очереди' })">{{template "icon" "trash"}}</button></div></td>
+    </tr>{{if .Error}}<tr class="table-message"><td colspan="6">{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Не удалось продолжить" "Description" .Error}}</td></tr>{{end}}{{end}}</tbody></table></div>
+</section>
+{{end}}
