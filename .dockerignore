@@ -1,0 +1,15 @@
+.git
+.gitignore
+.dockerignore
+data
+build
+testdata
+tmp
+.env
+.env.*
+config.yaml
+config.local.yaml
+*.local.yaml
+*.secret
+*.key
+*.pem

@@ -1,0 +1,21 @@
+services:
+  hearthos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hearthos:local
+    container_name: hearthos-local
+    init: true
+    user: "${HEARTHOS_UID:-1000}:${HEARTHOS_GID:-1000}"
+    environment:
+      HEARTHOS_LISTEN_ADDR: "0.0.0.0:8080"
+      HEARTHOS_DATA_DIR: "/data"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+      - ./testdata/media:/testdata/media
+      - /var/run/docker.sock:/var/run/docker.sock
+    labels:
+      com.hearthos.resource: development-server
+    restart: unless-stopped
