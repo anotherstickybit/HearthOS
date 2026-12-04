@@ -23,6 +23,12 @@ func TestLoadUsesDefaultsWhenOptionalFileIsMissing(t *testing.T) {
 	if cfg.Server.ReadHeaderTimeout != 5*time.Second {
 		t.Fatalf("read header timeout = %s", cfg.Server.ReadHeaderTimeout)
 	}
+	if cfg.Metrics.RefreshInterval != 2*time.Second {
+		t.Fatalf("metrics refresh interval = %s", cfg.Metrics.RefreshInterval)
+	}
+	if len(cfg.Metrics.DiskPaths) != 1 || cfg.Metrics.DiskPaths[0] != "/" {
+		t.Fatalf("metrics disk paths = %v", cfg.Metrics.DiskPaths)
+	}
 }
 
 func TestLoadReadsYAMLAndAppliesEnvironmentPrecedence(t *testing.T) {
@@ -32,15 +38,20 @@ server:
   read_timeout: "20s"
   idle_timeout: "90s"
 data_dir: "./yaml-data"
+metrics:
+  refresh_interval: "5s"
+  disk_paths: ["/", "/media"]
 log:
   level: "debug"
   format: "text"
 `)
 	environment := map[string]string{
-		"HEARTHOS_LISTEN_ADDR":  "127.0.0.1:9100",
-		"HEARTHOS_DATA_DIR":     "./env-data",
-		"HEARTHOS_READ_TIMEOUT": "25s",
-		"HEARTHOS_LOG_FORMAT":   "json",
+		"HEARTHOS_LISTEN_ADDR":              "127.0.0.1:9100",
+		"HEARTHOS_DATA_DIR":                 "./env-data",
+		"HEARTHOS_READ_TIMEOUT":             "25s",
+		"HEARTHOS_METRICS_REFRESH_INTERVAL": "7s",
+		"HEARTHOS_METRICS_DISK_PATHS":       "/env, /env-media",
+		"HEARTHOS_LOG_FORMAT":               "json",
 	}
 	cfg, err := load(path, true, mapEnvironment(environment))
 	if err != nil {
@@ -60,6 +71,12 @@ log:
 	}
 	if cfg.Log.Level != "debug" || cfg.Log.Format != "json" {
 		t.Errorf("log config = %+v", cfg.Log)
+	}
+	if cfg.Metrics.RefreshInterval != 7*time.Second {
+		t.Errorf("metrics refresh interval = %s", cfg.Metrics.RefreshInterval)
+	}
+	if len(cfg.Metrics.DiskPaths) != 2 || cfg.Metrics.DiskPaths[0] != "/env" || cfg.Metrics.DiskPaths[1] != "/env-media" {
+		t.Errorf("metrics disk paths = %v", cfg.Metrics.DiskPaths)
 	}
 }
 
@@ -98,6 +115,9 @@ func TestLoadRejectsInvalidConfiguration(t *testing.T) {
 		{name: "port out of range", contents: "server:\n  listen_address: \"127.0.0.1:70000\"\n", want: "port must be between"},
 		{name: "empty data directory", contents: "data_dir: \" \"\n", want: "data_dir must not be empty"},
 		{name: "negative timeout", contents: "server:\n  shutdown_timeout: \"-1s\"\n", want: "server.shutdown_timeout must be greater than zero"},
+		{name: "zero metrics interval", contents: "metrics:\n  refresh_interval: \"0s\"\n", want: "metrics.refresh_interval must be greater than zero"},
+		{name: "empty metrics disk paths", contents: "metrics:\n  disk_paths: []\n", want: "metrics.disk_paths must contain at least one path"},
+		{name: "blank metrics disk path", contents: "metrics:\n  disk_paths: [\"/\", \" \"]\n", want: "metrics.disk_paths must not contain empty paths"},
 		{name: "invalid log level", contents: "log:\n  level: verbose\n", want: "invalid log.level"},
 		{name: "invalid log format", contents: "log:\n  format: xml\n", want: "log.format"},
 	}

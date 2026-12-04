@@ -159,21 +159,23 @@ All five screens and both themes were verified in Chrome in native and Docker mo
 
 ### Work
 
-- [ ] Implement `MetricsProvider` with gopsutil and a deterministic fake.
-- [ ] Collect CPU, RAM, disk usage, network throughput, and available temperature data.
-- [ ] Handle unsupported temperature sensors and unavailable disks without breaking the whole snapshot.
-- [ ] Implement `GET /api/metrics` and `GET /api/metrics/stream`, with snapshots every two seconds by default.
-- [ ] Add SSE reconnect, backoff, client-disconnect cleanup, and bounded slow-client behavior.
-- [ ] Connect the dashboard's metric cards and resource bars to live data.
-- [ ] Add application, downloads, and media summary regions; keep them backed by explicit empty/fake states until their real stages.
-- [ ] Make refresh intervals configurable and avoid overlapping metric collections.
+- [x] Implement `MetricsProvider` with gopsutil and a deterministic fake.
+- [x] Collect CPU, RAM, disk usage, network throughput, and available temperature data.
+- [x] Handle unsupported temperature sensors and unavailable disks without breaking the whole snapshot.
+- [x] Implement `GET /api/metrics` and `GET /api/metrics/stream`, with snapshots every two seconds by default.
+- [x] Add SSE reconnect, backoff, client-disconnect cleanup, and bounded slow-client behavior.
+- [x] Connect the dashboard's metric cards and resource bars to live data.
+- [x] Add application, downloads, and media summary regions; keep them backed by explicit empty/fake states until their real stages.
+- [x] Make refresh intervals configurable and avoid overlapping metric collections.
 
 ### Exit criteria
 
-- [ ] Native mode displays changing real Mac metrics; Docker mode displays valid Linux-environment metrics.
-- [ ] SSE recovers after a server restart and does not leak workers when browser tabs close.
-- [ ] Missing temperature or permission errors are shown as degraded data, not a server crash.
-- [ ] Unit tests cover calculations and provider failures; browser smoke checks pass in both themes.
+- [x] Native mode displays changing real Mac metrics; Docker mode displays valid Linux-environment metrics.
+- [x] SSE recovers after a server restart and does not leak workers when browser tabs close.
+- [x] Missing temperature or permission errors are shown as degraded data, not a server crash.
+- [x] Unit tests cover calculations and provider failures; browser smoke checks pass in both themes.
+
+Verified in Chrome against native macOS and Docker on Linux/ARM64, including live updates, both themes, degraded temperature data, navigation and tab-close cleanup, and automatic reconnection after a server restart.
 
 ## Stage 4 — Docker application manager
 

@@ -1,6 +1,6 @@
 # HearthOS
 
-HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the Stage 2 application shell with five screens backed by fake view models.
+HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell and a live gopsutil-backed system metrics dashboard.
 
 ## Local development
 
@@ -30,7 +30,13 @@ The Russian-language UI exposes Dashboard, Applications, Downloads, Files, and S
 
 Dark and light themes follow the system preference initially and persist an explicit choice in the browser's `hearthos-theme` local-storage key. Shared Go templates provide navigation, cards, tables, badges, forms, dialogs, toasts, progress bars, tabs, empty/error/loading states, and log panels. Navigation uses htmx fragments; browser refreshes render the same page content as a full document.
 
-htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. The current data is demonstrational and does not perform Docker, torrent, file, or settings mutations.
+htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. Docker, torrent, file, and settings screens remain demonstrational and do not perform mutations.
+
+## Live metrics
+
+The dashboard collects CPU, memory, configured disks, network throughput, uptime, host details, and available temperature sensors. A shared collector refreshes every two seconds by default, so browser streams and API requests do not start overlapping system collections. Missing sensors, permission failures, and unavailable disks degrade only the affected fields.
+
+`GET /api/metrics` returns the latest JSON snapshot. `GET /api/metrics/stream` provides the same snapshots over Server-Sent Events; versioned `/api/v1/...` aliases are also available. The browser reconnects with exponential backoff and closes its stream during navigation or page shutdown. Each subscriber has a bounded queue that retains fresh updates without allowing a slow client to grow memory without limit.
 
 ## Configuration
 
@@ -48,8 +54,10 @@ Copy `config.example.yaml` to `data/config.yaml` to change local settings. Envir
 - `HEARTHOS_WRITE_TIMEOUT`
 - `HEARTHOS_IDLE_TIMEOUT`
 - `HEARTHOS_SHUTDOWN_TIMEOUT`
+- `HEARTHOS_METRICS_REFRESH_INTERVAL`
+- `HEARTHOS_METRICS_DISK_PATHS` (comma-separated)
 
-Duration values use Go syntax such as `5s` or `1m`. Log formats are `text` and `json`; log levels are the standard `slog` levels.
+Duration values use Go syntax such as `5s` or `1m`. Log formats are `text` and `json`; log levels are the standard `slog` levels. Metrics disk paths default to `/`; add the SSD or media mount paths relevant to the host in `metrics.disk_paths`.
 
 Both modes use the host's `./data` directory. Local test media belongs in `./testdata/media`. Both paths are excluded from Git.
 

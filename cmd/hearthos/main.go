@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"hearthos/internal/config"
+	"hearthos/internal/metrics"
 	"hearthos/internal/server"
 )
 
@@ -38,8 +39,21 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("create data directory %q: %w", cfg.DataDir, err)
 	}
 
+	metricsService := metrics.NewService(metrics.NewSystemProvider(cfg.Metrics.DiskPaths), cfg.Metrics.RefreshInterval)
+	metricsContext, stopMetrics := context.WithCancel(ctx)
+	metricsDone := make(chan struct{})
+	go func() {
+		defer close(metricsDone)
+		metricsService.Run(metricsContext)
+	}()
+	defer func() {
+		stopMetrics()
+		<-metricsDone
+	}()
+
 	httpHandler, err := server.NewHandler(server.Options{
-		Logger: logger,
+		Logger:  logger,
+		Metrics: metricsService,
 		HealthChecker: server.HealthCheckerFunc(func(context.Context) error {
 			_, err := os.Stat(cfg.DataDir)
 			return err

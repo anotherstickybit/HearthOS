@@ -31,10 +31,10 @@
 {{else if eq . "chevron"}}<path d="m9 5 7 7-7 7"/>
 {{end}}</svg>{{end}}
 
-{{define "metric-card"}}<article class="card metric-card">
-    <div class="metric-card__header"><span class="metric-card__icon metric-card__icon--{{.Tone}}">{{template "icon" .Icon}}</span><span class="metric-card__label">{{.Label}}</span><span class="status-dot status-dot--small"></span></div>
+{{define "metric-card"}}<article class="card metric-card" data-metric-card="{{.Key}}">
+    <div class="metric-card__header"><span class="metric-card__icon metric-card__icon--{{.Tone}}">{{template "icon" .Icon}}</span><span class="metric-card__label">{{.Label}}</span><span class="status-dot status-dot--small{{if not .Available}} status-dot--warning{{end}}"></span></div>
     <strong class="metric-card__value">{{.Value}}</strong>
-    <span class="metric-card__detail">{{.Detail}}</span>
+    <span class="metric-card__detail" title="{{.Detail}}">{{.Detail}}</span>
     {{template "progress-bar" dict "Percent" .Percent "Tone" .Tone "Label" .Label}}
 </article>{{end}}
 

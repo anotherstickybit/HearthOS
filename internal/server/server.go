@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hearthos/internal/domain"
+	"hearthos/internal/metrics"
 	"hearthos/internal/web"
 
 	"github.com/go-chi/chi/v5"
@@ -32,11 +33,13 @@ func (fn HealthCheckerFunc) Check(ctx context.Context) error {
 type Options struct {
 	Logger        *slog.Logger
 	HealthChecker HealthChecker
+	Metrics       *metrics.Service
 }
 
 type handler struct {
 	logger        *slog.Logger
 	healthChecker HealthChecker
+	metrics       *metrics.Service
 	templates     *template.Template
 }
 
@@ -46,6 +49,9 @@ func NewHandler(options Options) (http.Handler, error) {
 	}
 	if options.HealthChecker == nil {
 		options.HealthChecker = HealthCheckerFunc(func(context.Context) error { return nil })
+	}
+	if options.Metrics == nil {
+		options.Metrics = metrics.NewService(metrics.NewFakeProvider(metrics.Snapshot{CollectedAt: time.Now()}), 2*time.Second)
 	}
 
 	templates, err := web.Templates()
@@ -60,6 +66,7 @@ func NewHandler(options Options) (http.Handler, error) {
 	h := &handler{
 		logger:        options.Logger,
 		healthChecker: options.HealthChecker,
+		metrics:       options.Metrics,
 		templates:     templates,
 	}
 	router := chi.NewRouter()
@@ -74,6 +81,10 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(staticFiles)))
 	router.Get("/api/health", h.handleHealth)
 	router.Get("/api/v1/health", h.handleHealth)
+	router.Get("/api/metrics", h.handleMetrics)
+	router.Get("/api/v1/metrics", h.handleMetrics)
+	router.Get("/api/metrics/stream", h.handleMetricsStream)
+	router.Get("/api/v1/metrics/stream", h.handleMetricsStream)
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, domain.ErrNotFound)
 	})
@@ -89,7 +100,15 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("HX-Request") == "true" {
 		templateName = "fragment"
 	}
-	data := newPageData(r.URL.Path)
+	var snapshot metrics.Snapshot
+	var metricsErr error
+	if r.URL.Path == "/" || r.URL.Path == "/dashboard" {
+		snapshot, metricsErr = h.metrics.Current(r.Context())
+		if metricsErr != nil {
+			h.logger.Warn("collect dashboard metrics", "request_id", middleware.GetReqID(r.Context()), "error", metricsErr)
+		}
+	}
+	data := newPageData(r.URL.Path, snapshot, metricsErr)
 	var contents bytes.Buffer
 	if err := h.templates.ExecuteTemplate(&contents, templateName, data); err != nil {
 		h.logger.Error("render page", "request_id", middleware.GetReqID(r.Context()), "template", templateName, "error", err)

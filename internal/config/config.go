@@ -24,12 +24,14 @@ const (
 	defaultWriteTimeout      = 30 * time.Second
 	defaultIdleTimeout       = 60 * time.Second
 	defaultShutdownTimeout   = 10 * time.Second
+	defaultMetricsInterval   = 2 * time.Second
 )
 
 type Config struct {
-	Server  ServerConfig `yaml:"server"`
-	DataDir string       `yaml:"data_dir"`
-	Log     LogConfig    `yaml:"log"`
+	Server  ServerConfig  `yaml:"server"`
+	DataDir string        `yaml:"data_dir"`
+	Log     LogConfig     `yaml:"log"`
+	Metrics MetricsConfig `yaml:"metrics"`
 }
 
 type ServerConfig struct {
@@ -44,6 +46,11 @@ type ServerConfig struct {
 type LogConfig struct {
 	Level  string `yaml:"level"`
 	Format string `yaml:"format"`
+}
+
+type MetricsConfig struct {
+	RefreshInterval time.Duration `yaml:"refresh_interval"`
+	DiskPaths       []string      `yaml:"disk_paths"`
 }
 
 func Load() (Config, error) {
@@ -70,6 +77,10 @@ func defaultConfig() Config {
 		Log: LogConfig{
 			Level:  "info",
 			Format: "text",
+		},
+		Metrics: MetricsConfig{
+			RefreshInterval: defaultMetricsInterval,
+			DiskPaths:       []string{"/"},
 		},
 	}
 }
@@ -132,6 +143,7 @@ func applyEnvironment(cfg Config, lookupEnv func(string) (string, bool)) (Config
 		{name: "HEARTHOS_WRITE_TIMEOUT", target: &cfg.Server.WriteTimeout},
 		{name: "HEARTHOS_IDLE_TIMEOUT", target: &cfg.Server.IdleTimeout},
 		{name: "HEARTHOS_SHUTDOWN_TIMEOUT", target: &cfg.Server.ShutdownTimeout},
+		{name: "HEARTHOS_METRICS_REFRESH_INTERVAL", target: &cfg.Metrics.RefreshInterval},
 	}
 	for _, override := range durationOverrides {
 		if value, ok := lookupEnv(override.name); ok {
@@ -140,6 +152,14 @@ func applyEnvironment(cfg Config, lookupEnv func(string) (string, bool)) (Config
 				return Config{}, fmt.Errorf("invalid %s value %q: %w", override.name, value, err)
 			}
 			*override.target = parsed
+		}
+	}
+	if value, ok := lookupEnv("HEARTHOS_METRICS_DISK_PATHS"); ok {
+		cfg.Metrics.DiskPaths = nil
+		for path := range strings.SplitSeq(value, ",") {
+			if path = strings.TrimSpace(path); path != "" {
+				cfg.Metrics.DiskPaths = append(cfg.Metrics.DiskPaths, path)
+			}
 		}
 	}
 
@@ -175,6 +195,17 @@ func validate(cfg Config) error {
 	for _, timeout := range timeouts {
 		if timeout.value <= 0 {
 			return fmt.Errorf("%s must be greater than zero", timeout.name)
+		}
+	}
+	if cfg.Metrics.RefreshInterval <= 0 {
+		return fmt.Errorf("metrics.refresh_interval must be greater than zero")
+	}
+	if len(cfg.Metrics.DiskPaths) == 0 {
+		return fmt.Errorf("metrics.disk_paths must contain at least one path")
+	}
+	for _, path := range cfg.Metrics.DiskPaths {
+		if strings.TrimSpace(path) == "" {
+			return fmt.Errorf("metrics.disk_paths must not contain empty paths")
 		}
 	}
 

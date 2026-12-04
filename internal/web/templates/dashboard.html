@@ -1,31 +1,37 @@
 {{define "dashboard"}}
-<div class="page-heading">
-    <div><span class="eyebrow">Обзор системы</span><h1>Панель управления</h1><p>{{.Description}}</p></div>
-    <button class="button button--secondary" type="button" @click="$dispatch('toast', { message: 'Данные обновлены', tone: 'success' })">{{template "icon" "refresh"}}Обновить</button>
-</div>
-<section class="metrics-grid" aria-label="Состояние системы">{{range .Metrics}}{{template "metric-card" .}}{{end}}</section>
-<div class="dashboard-grid">
-    <section class="card dashboard-grid__wide">
-        {{template "section-heading" dict "Title" "Приложения" "Description" "Состояние основных сервисов" "Action" "/applications" "ActionLabel" "Все приложения"}}
-        <div class="service-list">{{range .Applications}}<a class="service-row" href="/applications" hx-get="/applications" hx-target="#page-content" hx-push-url="true">
-            <span class="app-icon app-icon--{{.Slug}}">{{template "icon" "apps"}}</span>
-            <span class="service-row__name"><strong>{{.Name}}</strong><small>{{.Image}}</small></span>
-            {{template "status-badge" dict "Label" .Status "Tone" .Tone}}
-            <span class="service-row__metric">{{.Resources}}</span>
-            {{template "icon" "chevron"}}
-        </a>{{end}}</div>
-    </section>
-    <section class="card">
-        {{template "section-heading" dict "Title" "Система" "Description" "Raspberry Pi 4"}}
-        <dl class="details-list"><div><dt>Время работы</dt><dd>12 дн. 4 ч.</dd></div><div><dt>Температура</dt><dd>47,8 °C</dd></div><div><dt>Версия ОС</dt><dd>Linux 6.12 · arm64</dd></div><div><dt>Docker</dt><dd>{{template "status-badge" dict "Label" "Подключён" "Tone" "success"}}</dd></div></dl>
-    </section>
-    <section class="card dashboard-grid__wide">
-        {{template "section-heading" dict "Title" "Активные загрузки" "Description" "2 активные · 11,8 МБ/с" "Action" "/downloads" "ActionLabel" "Все загрузки"}}
-        <div class="download-list">{{range .Downloads}}{{if ne .Status "Ошибка"}}<div class="download-row"><div class="download-row__top"><strong>{{.Name}}</strong><span>{{.Percent}}%</span></div><div class="download-row__meta"><span>{{.Size}}</span><span>{{.Speed}}</span><span>Осталось {{.ETA}}</span></div>{{template "progress-bar" dict "Percent" .Percent "Tone" "accent" "Label" .Name}}</div>{{end}}{{end}}</div>
-    </section>
-    <section class="card">
-        {{template "section-heading" dict "Title" "Импорт медиа" "Description" "Автоматическая обработка"}}
-        {{template "empty-state" dict "Icon" "film" "Title" "Очередь пуста" "Description" "Завершённые загрузки появятся здесь перед импортом в Plex."}}
-    </section>
+<div x-data="metricsDashboard">
+    <div class="page-heading">
+        <div><span class="eyebrow">Обзор системы</span><h1>Панель управления</h1><p>{{.Description}}</p></div>
+        <div class="button-group">
+            <span class="connection-label" role="status" aria-live="polite"><span class="status-dot status-dot--small" :class="{ 'status-dot--warning': connectionState !== 'connected' }"></span><span x-text="connectionLabel">Подключаемся…</span></span>
+            <button class="button button--secondary" type="button" @click="refresh" :disabled="refreshing">{{template "icon" "refresh"}}Обновить</button>
+        </div>
+    </div>
+    {{if .MetricsError}}{{template "alert" dict "Tone" "warning" "Icon" "alert" "Title" "Метрики временно недоступны" "Description" "Повторное подключение выполняется автоматически. Остальные разделы продолжают работать."}}{{else if .MetricsDegraded}}{{template "alert" dict "Tone" "warning" "Icon" "info" "Title" "Часть показателей недоступна" "Description" "Недоступные датчики или диски отмечены в карточках; остальные данные обновляются."}}{{end}}
+    <section class="metrics-grid" aria-label="Состояние системы">{{range .Metrics}}{{template "metric-card" .}}{{end}}</section>
+    <div class="dashboard-grid">
+        <section class="card dashboard-grid__wide">
+            {{template "section-heading" dict "Title" "Приложения" "Description" "Состояние основных сервисов" "Action" "/applications" "ActionLabel" "Все приложения"}}
+            {{if .Applications}}<div class="service-list">{{range .Applications}}<a class="service-row" href="/applications" hx-get="/applications" hx-target="#page-content" hx-push-url="true">
+                <span class="app-icon app-icon--{{.Slug}}">{{template "icon" "apps"}}</span>
+                <span class="service-row__name"><strong>{{.Name}}</strong><small>{{.Image}}</small></span>
+                {{template "status-badge" dict "Label" .Status "Tone" .Tone}}
+                <span class="service-row__metric">{{.Resources}}</span>
+                {{template "icon" "chevron"}}
+            </a>{{end}}</div>{{else}}{{template "empty-state" dict "Icon" "apps" "Title" "Нет подключённых приложений" "Description" "Состояние появится после подключения Docker и установки qBittorrent или Plex."}}{{end}}
+        </section>
+        <section class="card">
+            {{template "section-heading" dict "Title" "Система" "Description" .System.Hostname}}
+            <dl class="details-list"><div><dt>Время работы</dt><dd data-system="uptime">{{.System.Uptime}}</dd></div><div><dt>Температура</dt><dd data-system="temperature">{{.System.Temperature}}</dd></div><div><dt>Версия ОС</dt><dd data-system="os">{{.System.OS}}</dd></div><div><dt>Docker</dt><dd>{{template "status-badge" dict "Label" "Не подключён" "Tone" "neutral"}}</dd></div></dl>
+        </section>
+        <section class="card dashboard-grid__wide">
+            {{template "section-heading" dict "Title" "Активные загрузки" "Description" "Текущая очередь" "Action" "/downloads" "ActionLabel" "Все загрузки"}}
+            {{if .Downloads}}<div class="download-list">{{range .Downloads}}{{if ne .Status "Ошибка"}}<div class="download-row"><div class="download-row__top"><strong>{{.Name}}</strong><span>{{.Percent}}%</span></div><div class="download-row__meta"><span>{{.Size}}</span><span>{{.Speed}}</span><span>Осталось {{.ETA}}</span></div>{{template "progress-bar" dict "Percent" .Percent "Tone" "accent" "Label" .Name}}</div>{{end}}{{end}}</div>{{else}}{{template "empty-state" dict "Icon" "downloads" "Title" "Нет активных загрузок" "Description" "Активные торренты и скорость появятся после подключения qBittorrent."}}{{end}}
+        </section>
+        <section class="card">
+            {{template "section-heading" dict "Title" "Импорт медиа" "Description" "Автоматическая обработка"}}
+            {{template "empty-state" dict "Icon" "film" "Title" "Очередь пуста" "Description" "Завершённые загрузки появятся здесь перед импортом в Plex."}}
+        </section>
+    </div>
 </div>
 {{end}}

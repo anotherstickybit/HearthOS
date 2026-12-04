@@ -6,6 +6,10 @@ server:
   idle_timeout: "60s"
   shutdown_timeout: "10s"
 data_dir: "./data"
+metrics:
+  refresh_interval: "2s"
+  disk_paths:
+    - "/"
 log:
   level: "info"
   format: "text"

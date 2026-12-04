@@ -360,6 +360,10 @@ small {
     box-shadow: none;
 }
 
+.status-dot--warning {
+    background: var(--warning);
+}
+
 .workspace {
     display: flex;
     min-height: 100vh;
@@ -560,6 +564,10 @@ label.button {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+}
+
+.page-heading + .alert {
+    margin-bottom: var(--space-4);
 }
 
 .metrics-grid {

@@ -67,6 +67,184 @@ document.addEventListener('alpine:init', () => {
             document.getElementById(`tab-${this.active}`).focus();
         },
     }));
+
+    Alpine.data('metricsDashboard', () => ({
+        source: null,
+        reconnectTimer: null,
+        reconnectAttempt: 0,
+        stopped: false,
+        refreshing: false,
+        connectionState: 'connecting',
+        connectionLabel: 'Подключаемся…',
+        snapshot: null,
+        onPageHide: null,
+        onPageShow: null,
+        init() {
+            this.onPageHide = () => this.stop();
+            this.onPageShow = (event) => {
+                if (event.persisted) {
+                    this.stopped = false;
+                    this.connect();
+                }
+            };
+            window.addEventListener('pagehide', this.onPageHide);
+            window.addEventListener('pageshow', this.onPageShow);
+            this.connect();
+        },
+        destroy() {
+            this.stop();
+            window.removeEventListener('pagehide', this.onPageHide);
+            window.removeEventListener('pageshow', this.onPageShow);
+        },
+        connect() {
+            if (this.stopped || this.source) {
+                return;
+            }
+            clearTimeout(this.reconnectTimer);
+            this.connectionState = 'connecting';
+            this.connectionLabel = 'Подключаемся…';
+            const source = new EventSource('/api/metrics/stream');
+            this.source = source;
+            source.onopen = () => {
+                if (this.source !== source) return;
+                this.reconnectAttempt = 0;
+                this.connectionState = 'connected';
+                this.connectionLabel = 'Данные обновляются';
+            };
+            source.addEventListener('metrics', (event) => {
+                if (this.source !== source) return;
+                try {
+                    this.apply(JSON.parse(event.data));
+                } catch (_) {
+                    this.connectionLabel = 'Получены некорректные данные';
+                }
+            });
+            source.onerror = () => {
+                if (this.source !== source) return;
+                source.close();
+                this.source = null;
+                if (this.stopped) return;
+                this.connectionState = 'reconnecting';
+                this.connectionLabel = 'Повторное подключение…';
+                this.scheduleReconnect();
+            };
+        },
+        scheduleReconnect() {
+            clearTimeout(this.reconnectTimer);
+            const delay = Math.min(30000, 1000 * (2 ** this.reconnectAttempt));
+            this.reconnectAttempt++;
+            this.reconnectTimer = setTimeout(() => this.connect(), delay);
+        },
+        stop() {
+            this.stopped = true;
+            clearTimeout(this.reconnectTimer);
+            if (this.source) {
+                this.source.close();
+                this.source = null;
+            }
+            this.connectionState = 'offline';
+            this.connectionLabel = 'Обновление остановлено';
+        },
+        async refresh() {
+            if (this.refreshing) return;
+            this.refreshing = true;
+            try {
+                const response = await fetch('/api/metrics', { cache: 'no-store' });
+                if (!response.ok) throw new Error('metrics unavailable');
+                this.apply(await response.json());
+                window.dispatchEvent(new CustomEvent('toast', { detail: { message: 'Данные обновлены', tone: 'success' } }));
+            } catch (_) {
+                window.dispatchEvent(new CustomEvent('toast', { detail: { message: 'Не удалось обновить метрики', tone: 'danger' } }));
+            } finally {
+                this.refreshing = false;
+            }
+        },
+        apply(snapshot) {
+            this.snapshot = snapshot;
+            const temperature = snapshot.temperatures?.length
+                ? `${this.decimal(snapshot.temperatures[0].celsius)} °C`
+                : 'Температура недоступна';
+            const cpuDetail = snapshot.cpu.logical_cores > 0
+                ? `Логических ядер: ${snapshot.cpu.logical_cores} · ${temperature}`
+                : temperature;
+            this.setMetric('cpu', snapshot.cpu.available, snapshot.cpu.available ? `${Math.round(snapshot.cpu.usage_percent)}%` : 'Нет данных', cpuDetail, snapshot.cpu.usage_percent);
+
+            const memory = snapshot.memory;
+            this.setMetric(
+                'memory',
+                memory.available,
+                memory.available ? `${this.bytes(memory.used_bytes)} / ${this.bytes(memory.total_bytes)}` : 'Нет данных',
+                memory.available ? `Свободно ${this.bytes(memory.free_bytes)}` : 'Показатели памяти недоступны',
+                memory.usage_percent,
+            );
+
+            const disk = snapshot.disks?.find((item) => item.available);
+            this.setMetric(
+                'disk',
+                Boolean(disk),
+                disk ? `${this.bytes(disk.used_bytes)} / ${this.bytes(disk.total_bytes)}` : 'Нет данных',
+                disk ? `Свободно ${this.bytes(disk.free_bytes)} · ${disk.path}` : 'Диски недоступны',
+                disk?.usage_percent || 0,
+            );
+
+            const network = snapshot.network;
+            const totalRate = network.receive_bytes_per_second + network.transmit_bytes_per_second;
+            this.setMetric(
+                'network',
+                network.available,
+                network.available ? this.rate(totalRate) : 'Нет данных',
+                network.available ? `↓ ${this.rate(network.receive_bytes_per_second)} · ↑ ${this.rate(network.transmit_bytes_per_second)}` : 'Сетевые счётчики недоступны',
+                network.available ? Math.min(totalRate / (100 * 1024 * 1024) * 100, 100) : 0,
+            );
+
+            this.setSystem('uptime', snapshot.system.uptime_seconds > 0 ? this.uptime(snapshot.system.uptime_seconds) : 'Нет данных');
+            this.setSystem('temperature', snapshot.temperatures?.length ? `${this.decimal(snapshot.temperatures[0].celsius)} °C` : 'Недоступна');
+            const platform = `${snapshot.system.platform || snapshot.system.os || ''} ${snapshot.system.platform_version || ''}`.trim();
+            this.setSystem('os', platform ? `${platform} · ${snapshot.system.architecture || ''}`.trim() : 'Нет данных');
+        },
+        setMetric(key, available, value, detail, percent) {
+            const card = this.$root.querySelector(`[data-metric-card="${key}"]`);
+            if (!card) return;
+            card.querySelector('.metric-card__value').textContent = value;
+            const detailElement = card.querySelector('.metric-card__detail');
+            detailElement.textContent = detail;
+            detailElement.title = detail;
+            card.querySelector('.status-dot').classList.toggle('status-dot--warning', !available);
+            const normalized = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+            const progress = card.querySelector('.progress');
+            progress.setAttribute('aria-valuenow', String(Math.round(normalized)));
+            card.querySelector('.progress__value').style.width = `${normalized}%`;
+        },
+        setSystem(key, value) {
+            const element = this.$root.querySelector(`[data-system="${key}"]`);
+            if (element) element.textContent = value;
+        },
+        decimal(value) {
+            return (Number.isFinite(value) ? value : 0).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        },
+        bytes(value) {
+            if (value < 1024) return `${value} Б`;
+            const units = ['КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ', 'ЭБ'];
+            let scaled = value;
+            let unit = -1;
+            do {
+                scaled /= 1024;
+                unit++;
+            } while (scaled >= 1024 && unit < units.length - 1);
+            return `${this.decimal(scaled)} ${units[unit]}`;
+        },
+        rate(value) {
+            return `${this.decimal(value / (1024 * 1024))} МБ/с`;
+        },
+        uptime(seconds) {
+            const days = Math.floor(seconds / 86400);
+            const hours = Math.floor((seconds % 86400) / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            if (days > 0) return `${days} дн. ${hours} ч.`;
+            if (hours > 0) return `${hours} ч. ${minutes} мин.`;
+            return `${minutes} мин.`;
+        },
+    }));
 });
 
 document.body.addEventListener('htmx:afterSwap', (event) => {
