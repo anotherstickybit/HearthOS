@@ -1,6 +1,6 @@
 # HearthOS
 
-HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell and a live gopsutil-backed system metrics dashboard.
+HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell, a live gopsutil-backed system metrics dashboard, and a Docker container manager with strict ownership controls.
 
 ## Local development
 
@@ -22,7 +22,7 @@ make smoke
 make docker-down
 ```
 
-The native server defaults to `127.0.0.1:8080` and `./data`. The container listens on all interfaces only inside its isolated container network; Compose publishes it exclusively on `127.0.0.1:8080`.
+The native server defaults to `127.0.0.1:8080` and `./data`. The container listens on all interfaces only inside its isolated container network; Compose publishes it exclusively on `127.0.0.1:8080`. The container retains its non-root UID and receives only the Docker socket's group through `HEARTHOS_DOCKER_GID` (default `0` for Docker Desktop); set this to the socket-owning group on other hosts. Docker socket access is effectively privileged.
 
 ## Application shell
 
@@ -30,7 +30,15 @@ The Russian-language UI exposes Dashboard, Applications, Downloads, Files, and S
 
 Dark and light themes follow the system preference initially and persist an explicit choice in the browser's `hearthos-theme` local-storage key. Shared Go templates provide navigation, cards, tables, badges, forms, dialogs, toasts, progress bars, tabs, empty/error/loading states, and log panels. Navigation uses htmx fragments; browser refreshes render the same page content as a full document.
 
-htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. Docker, torrent, file, and settings screens remain demonstrational and do not perform mutations.
+htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. Torrent, file, and settings screens remain demonstrational and do not perform mutations.
+
+## Docker application manager
+
+The Applications screen lists running and stopped Docker containers with state, health, image, ports, ownership, CPU, and memory summaries. Selecting a container shows its details and recent logs; the log viewer uses Server-Sent Events with reconnection and closes its stream when leaving the page.
+
+`GET /api/v1/applications` and `GET /api/v1/applications/{id}` return container summaries and details. Recent logs are available at `GET /api/v1/applications/{id}/logs?tail=100`, with a live stream at `GET /api/v1/applications/{id}/logs/stream`. Log tails are limited to 500 lines and each read or stream is limited to 1 MiB.
+
+Managed containers support `POST /api/v1/applications/{id}/actions/start`, `stop`, `restart`, and `remove`. Removal never removes Docker volumes. The backend rechecks the `com.hearthos.app=<slug>` label immediately before every mutation and uses the inspected immutable container ID. Every mutation against an external container returns `403 Forbidden`, including direct API requests that bypass the disabled UI controls. External containers remain visible and their details and logs remain readable.
 
 ## Live metrics
 
@@ -69,6 +77,7 @@ Other available commands:
 
 ```sh
 make test
+make test-integration
 make lint
 make build
 make build-pi

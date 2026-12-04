@@ -21,11 +21,13 @@ document.addEventListener('alpine:init', () => {
         message: '',
         confirmLabel: 'Подтвердить',
         successMessage: '',
+        request: null,
         open(detail = {}) {
             this.title = detail.title || 'Подтвердите действие';
             this.message = detail.message || 'Это действие нельзя отменить.';
             this.confirmLabel = detail.confirmLabel || 'Подтвердить';
             this.successMessage = detail.successMessage || 'Действие выполнено';
+            this.request = detail.request || null;
             this.isOpen = true;
             this.$nextTick(() => this.$refs.dialog.showModal());
         },
@@ -37,7 +39,12 @@ document.addEventListener('alpine:init', () => {
         },
         accept() {
             const message = this.successMessage;
+            const request = this.request;
             this.close();
+            if (request?.url) {
+                htmx.ajax('POST', request.url, { target: '#page-content', swap: 'innerHTML' });
+                return;
+            }
             window.dispatchEvent(new CustomEvent('toast', { detail: { message, tone: 'success' } }));
         },
     }));
@@ -243,6 +250,92 @@ document.addEventListener('alpine:init', () => {
             if (days > 0) return `${days} дн. ${hours} ч.`;
             if (hours > 0) return `${hours} ч. ${minutes} мин.`;
             return `${minutes} мин.`;
+        },
+    }));
+
+    Alpine.data('applicationLogStream', (containerID) => ({
+        source: null,
+        reconnectTimer: null,
+        reconnectAttempt: 0,
+        stopped: false,
+        connectionLabel: 'Подключаемся…',
+        onPageHide: null,
+        onPageShow: null,
+        init() {
+            this.onPageHide = () => this.stop();
+            this.onPageShow = (event) => {
+                if (event.persisted) {
+                    this.stopped = false;
+                    this.connect();
+                }
+            };
+            window.addEventListener('pagehide', this.onPageHide);
+            window.addEventListener('pageshow', this.onPageShow);
+            this.connect();
+        },
+        destroy() {
+            this.stop();
+            window.removeEventListener('pagehide', this.onPageHide);
+            window.removeEventListener('pageshow', this.onPageShow);
+        },
+        connect() {
+            if (this.stopped || this.source) return;
+            clearTimeout(this.reconnectTimer);
+            this.connectionLabel = 'Подключаемся…';
+            const source = new EventSource(`/api/v1/applications/${encodeURIComponent(containerID)}/logs/stream?tail=100`);
+            this.source = source;
+            source.addEventListener('ready', () => {
+                if (this.source !== source) return;
+                this.reconnectAttempt = 0;
+                this.connectionLabel = 'Журнал обновляется';
+                this.$refs.output.replaceChildren();
+            });
+            source.addEventListener('log', (event) => {
+                if (this.source !== source) return;
+                try {
+                    this.append(JSON.parse(event.data));
+                } catch (_) {
+                    this.connectionLabel = 'Получены некорректные данные';
+                }
+            });
+            source.addEventListener('end', () => {
+                if (this.source !== source) return;
+                source.close();
+                this.source = null;
+                this.connectionLabel = 'Поток журнала завершён';
+            });
+            source.onerror = () => {
+                if (this.source !== source) return;
+                source.close();
+                this.source = null;
+                if (this.stopped) return;
+                this.connectionLabel = 'Повторное подключение…';
+                this.scheduleReconnect();
+            };
+        },
+        scheduleReconnect() {
+            clearTimeout(this.reconnectTimer);
+            const delay = Math.min(30000, 1000 * (2 ** this.reconnectAttempt));
+            this.reconnectAttempt++;
+            this.reconnectTimer = setTimeout(() => this.connect(), delay);
+        },
+        stop() {
+            this.stopped = true;
+            clearTimeout(this.reconnectTimer);
+            if (this.source) {
+                this.source.close();
+                this.source = null;
+            }
+            this.connectionLabel = 'Обновление остановлено';
+        },
+        append(line) {
+            const output = this.$refs.output;
+            output.querySelector('[data-log-empty]')?.remove();
+            const entry = document.createElement('span');
+            entry.textContent = line;
+            output.append(entry);
+            while (output.childElementCount > 500) output.firstElementChild.remove();
+            output.scrollTop = output.scrollHeight;
         },
     }));
 });

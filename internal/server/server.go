@@ -12,6 +12,8 @@ import (
 	"runtime/debug"
 	"time"
 
+	"hearthos/internal/apps"
+	"hearthos/internal/docker"
 	"hearthos/internal/domain"
 	"hearthos/internal/metrics"
 	"hearthos/internal/web"
@@ -34,12 +36,14 @@ type Options struct {
 	Logger        *slog.Logger
 	HealthChecker HealthChecker
 	Metrics       *metrics.Service
+	Applications  *apps.Service
 }
 
 type handler struct {
 	logger        *slog.Logger
 	healthChecker HealthChecker
 	metrics       *metrics.Service
+	applications  *apps.Service
 	templates     *template.Template
 }
 
@@ -52,6 +56,9 @@ func NewHandler(options Options) (http.Handler, error) {
 	}
 	if options.Metrics == nil {
 		options.Metrics = metrics.NewService(metrics.NewFakeProvider(metrics.Snapshot{CollectedAt: time.Now()}), 2*time.Second)
+	}
+	if options.Applications == nil {
+		options.Applications = apps.NewService(docker.NewFakeClient())
 	}
 
 	templates, err := web.Templates()
@@ -67,6 +74,7 @@ func NewHandler(options Options) (http.Handler, error) {
 		logger:        options.Logger,
 		healthChecker: options.HealthChecker,
 		metrics:       options.Metrics,
+		applications:  options.Applications,
 		templates:     templates,
 	}
 	router := chi.NewRouter()
@@ -85,6 +93,11 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Get("/api/v1/metrics", h.handleMetrics)
 	router.Get("/api/metrics/stream", h.handleMetricsStream)
 	router.Get("/api/v1/metrics/stream", h.handleMetricsStream)
+	router.Get("/api/v1/applications", h.handleApplications)
+	router.Get("/api/v1/applications/{id}", h.handleApplicationDetails)
+	router.Get("/api/v1/applications/{id}/logs", h.handleApplicationLogs)
+	router.Get("/api/v1/applications/{id}/logs/stream", h.handleApplicationLogStream)
+	router.Post("/api/v1/applications/{id}/actions/{action}", h.handleApplicationAction)
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, domain.ErrNotFound)
 	})
@@ -109,6 +122,9 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := newPageData(r.URL.Path, snapshot, metricsErr)
+	if r.URL.Path == "/applications" {
+		data = h.applicationsPageData(r)
+	}
 	var contents bytes.Buffer
 	if err := h.templates.ExecuteTemplate(&contents, templateName, data); err != nil {
 		h.logger.Error("render page", "request_id", middleware.GetReqID(r.Context()), "template", templateName, "error", err)
@@ -163,6 +179,8 @@ func respondError(w http.ResponseWriter, r *http.Request, err error) {
 		details = apiError{status: http.StatusBadRequest, code: "validation_failed", message: "validation failed"}
 	case errors.Is(err, domain.ErrConflict):
 		details = apiError{status: http.StatusConflict, code: "conflict", message: "resource conflict"}
+	case errors.Is(err, domain.ErrForbidden):
+		details = apiError{status: http.StatusForbidden, code: "forbidden", message: "external containers are read-only"}
 	case errors.Is(err, domain.ErrUnavailable):
 		details = apiError{status: http.StatusServiceUnavailable, code: "unavailable", message: "service unavailable"}
 	default:

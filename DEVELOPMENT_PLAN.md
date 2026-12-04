@@ -181,20 +181,22 @@ Verified in Chrome against native macOS and Docker on Linux/ARM64, including liv
 
 ### Work
 
-- [ ] Implement `DockerClient` with the official SDK plus an in-memory fake.
-- [ ] Add container list, details, state, health, image, ports, ownership, and resource summaries.
-- [ ] Add start, stop, restart, and remove operations only for HearthOS-managed containers.
-- [ ] Add log retrieval and SSE log streaming with cancellation and output limits.
-- [ ] Connect the Applications table, details panel, action buttons, confirmations, and log viewer.
-- [ ] Return `403 Forbidden` for every mutation targeting an unlabeled/external container.
-- [ ] Add testcontainers-go tests for listing, lifecycle operations, logs, ownership checks, and cleanup.
+- [x] Implement `DockerClient` with the official SDK plus an in-memory fake.
+- [x] Add container list, details, state, health, image, ports, ownership, and resource summaries.
+- [x] Add start, stop, restart, and remove operations only for HearthOS-managed containers.
+- [x] Add log retrieval and SSE log streaming with cancellation and output limits.
+- [x] Connect the Applications table, details panel, action buttons, confirmations, and log viewer.
+- [x] Return `403 Forbidden` for every mutation targeting an unlabeled/external container.
+- [x] Add testcontainers-go tests for listing, lifecycle operations, logs, ownership checks, and cleanup.
 
 ### Exit criteria
 
-- [ ] A disposable HearthOS-labeled container can be fully controlled from `localhost:8080`.
-- [ ] An unlabeled container is visible but cannot be changed through either UI or direct API calls.
-- [ ] Log streaming stops cleanly on disconnect and container exit.
-- [ ] Unit and Docker integration tests pass without leaving test containers behind.
+- [x] A disposable HearthOS-labeled container can be fully controlled from `localhost:8080`.
+- [x] An unlabeled container is visible but cannot be changed through either UI or direct API calls.
+- [x] Log streaming stops cleanly on disconnect and container exit.
+- [x] Unit and Docker integration tests pass without leaving test containers behind.
+
+Verified in Chrome against native macOS and Docker on Linux/ARM64 in both themes, including live logs, navigation cleanup, every lifecycle action, readable Russian success notifications, and `403 Forbidden` responses for all direct external-container mutations. Race-enabled unit tests, testcontainers-go integration tests, lint, build, and HTTP smoke checks pass; disposable test resources were removed.
 
 ## Stage 5 — qBittorrent and Plex installation
 

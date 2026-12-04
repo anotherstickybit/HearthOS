@@ -1026,6 +1026,14 @@ tbody tr:not(.table-message):hover > td {
     color: var(--text);
 }
 
+.table-app[aria-current] strong {
+    color: var(--accent);
+}
+
+.container-id {
+    overflow-wrap: anywhere;
+}
+
 .mono {
     font-family: var(--font-mono);
     font-size: 0.7rem;
@@ -1075,6 +1083,13 @@ tbody tr:not(.table-message):hover > td {
 
 .log-panel pre span {
     display: block;
+}
+
+.log-panel__error {
+    margin: 0;
+    padding: 0 var(--space-5) var(--space-4);
+    color: var(--danger);
+    font-size: 0.75rem;
 }
 
 .connection-label {

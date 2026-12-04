@@ -6,21 +6,26 @@ import (
 	"strings"
 	"time"
 
+	"hearthos/internal/docker"
 	"hearthos/internal/metrics"
 )
 
 type pageData struct {
-	Title           string
-	Description     string
-	ActivePath      string
-	ContentTemplate string
-	Metrics         []metricView
-	System          systemView
-	MetricsError    bool
-	MetricsDegraded bool
-	Applications    []applicationView
-	Downloads       []downloadView
-	Files           []fileView
+	Title                string
+	Description          string
+	ActivePath           string
+	ContentTemplate      string
+	Metrics              []metricView
+	System               systemView
+	MetricsError         bool
+	MetricsDegraded      bool
+	DemoData             bool
+	Applications         []applicationView
+	ApplicationSummary   applicationSummaryView
+	ApplicationsError    bool
+	ApplicationLogsError bool
+	Downloads            []downloadView
+	Files                []fileView
 }
 
 type metricView struct {
@@ -42,17 +47,28 @@ type systemView struct {
 }
 
 type applicationView struct {
+	ID        string
 	Name      string
 	Slug      string
 	Status    string
+	State     string
 	Tone      string
+	Health    string
 	Image     string
 	Version   string
 	Resources string
 	Ports     string
 	Managed   bool
 	Selected  bool
+	Project   string
 	Logs      []string
+}
+
+type applicationSummaryView struct {
+	Total   int
+	Running int
+	Managed int
+	Memory  string
 }
 
 type downloadView struct {
@@ -78,20 +94,6 @@ type fileView struct {
 func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageData {
 	data := pageData{
 		ActivePath: path,
-		Applications: []applicationView{
-			{
-				Name: "qBittorrent", Slug: "qbittorrent", Status: "Работает", Tone: "success",
-				Image: "linuxserver/qbittorrent", Version: "5.0.4", Resources: "2,1% · 186 МБ",
-				Ports: "8081 · 6881", Managed: true, Selected: true,
-				Logs: []string{
-					"2026-11-30 17:20:01  WebUI: доступен на порту 8081",
-					"2026-11-30 17:20:03  Соединение с HearthOS установлено",
-					"2026-11-30 17:20:04  Отслеживается 3 раздачи",
-				},
-			},
-			{Name: "Plex", Slug: "plex", Status: "Работает", Tone: "success", Image: "linuxserver/plex", Version: "1.41.5", Resources: "5,4% · 624 МБ", Ports: "32400", Managed: true},
-			{Name: "Deluge", Slug: "deluge", Status: "Внешний", Tone: "neutral", Image: "linuxserver/deluge", Version: "2.1.1", Resources: "0,4% · 92 МБ", Ports: "8112", Managed: false},
-		},
 		Downloads: []downloadView{
 			{Name: "The.Sentinel.2026.2160p.WEB-DL", Status: "Загружается", Tone: "accent", Size: "18,4 ГБ", Percent: 68, Speed: "8,6 МБ/с", ETA: "11 мин", Selected: true},
 			{Name: "Nature.Archive.S01.1080p", Status: "Загружается", Tone: "accent", Size: "6,2 ГБ", Percent: 34, Speed: "3,2 МБ/с", ETA: "32 мин"},
@@ -115,14 +117,17 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 		data.Title = "Загрузки"
 		data.Description = "Торренты, скорость передачи и импорт в медиатеку."
 		data.ContentTemplate = "downloads"
+		data.DemoData = true
 	case "/files":
 		data.Title = "Файлы"
 		data.Description = "Файлы медиатеки в разрешённых каталогах."
 		data.ContentTemplate = "files"
+		data.DemoData = true
 	case "/settings":
 		data.Title = "Настройки"
 		data.Description = "Параметры HearthOS, интеграции и безопасность."
 		data.ContentTemplate = "settings"
+		data.DemoData = true
 	default:
 		data.Title = "Панель управления"
 		data.Description = "Обзор домашнего сервера и медиатеки."
@@ -136,6 +141,118 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 		data.Downloads = nil
 	}
 	return data
+}
+
+func newApplicationViews(items []docker.Container, selectedID string) []applicationView {
+	views := make([]applicationView, 0, len(items))
+	selectedIndex := -1
+	for index, item := range items {
+		name := item.Name
+		if name == "" {
+			name = item.ID
+			if len(name) > 12 {
+				name = name[:12]
+			}
+		}
+		slug := item.Slug
+		if slug == "" {
+			slug = "external"
+		}
+		status, tone := applicationStatus(item)
+		resources := "Нет данных"
+		if item.Resources.Available {
+			cpu := "—"
+			if item.Resources.CPUAvailable {
+				cpu = formatDecimal(item.Resources.CPUPercent) + "%"
+			}
+			resources = cpu + " · " + formatBytes(item.Resources.MemoryBytes)
+		}
+		project := "Внешний контейнер"
+		if item.Managed {
+			project = "hearthos-" + item.Slug
+		}
+		views = append(views, applicationView{
+			ID:        item.ID,
+			Name:      name,
+			Slug:      slug,
+			Status:    status,
+			State:     item.State,
+			Tone:      tone,
+			Health:    item.Health,
+			Image:     item.Image,
+			Version:   item.Version,
+			Resources: resources,
+			Ports:     formatApplicationPorts(item.Ports),
+			Managed:   item.Managed,
+			Project:   project,
+		})
+		if selectedID != "" && (item.ID == selectedID || item.Name == selectedID) {
+			selectedIndex = index
+		}
+	}
+	if len(views) > 0 {
+		if selectedIndex < 0 {
+			selectedIndex = 0
+		}
+		views[selectedIndex].Selected = true
+	}
+	return views
+}
+
+func newApplicationSummary(items []docker.Container) applicationSummaryView {
+	summary := applicationSummaryView{Total: len(items), Memory: formatBytes(0)}
+	var memory uint64
+	for _, item := range items {
+		if item.State == "running" {
+			summary.Running++
+		}
+		if item.Managed {
+			summary.Managed++
+		}
+		memory += item.Resources.MemoryBytes
+	}
+	summary.Memory = formatBytes(memory)
+	return summary
+}
+
+func applicationStatus(item docker.Container) (string, string) {
+	if item.State == "running" && item.Health == "unhealthy" {
+		return "Неисправно", "danger"
+	}
+	if item.State == "running" && item.Health == "starting" {
+		return "Проверка состояния", "warning"
+	}
+	switch item.State {
+	case "running":
+		return "Работает", "success"
+	case "restarting":
+		return "Перезапуск", "accent"
+	case "paused":
+		return "Приостановлено", "warning"
+	case "exited":
+		return "Остановлено", "neutral"
+	case "created":
+		return "Создано", "neutral"
+	case "dead":
+		return "Ошибка", "danger"
+	default:
+		return item.State, "neutral"
+	}
+}
+
+func formatApplicationPorts(ports []docker.Port) string {
+	if len(ports) == 0 {
+		return "—"
+	}
+	values := make([]string, 0, len(ports))
+	for _, port := range ports {
+		value := fmt.Sprintf("%d/%s", port.Private, port.Protocol)
+		if port.Public > 0 {
+			value = fmt.Sprintf("%d→%s", port.Public, value)
+		}
+		values = append(values, value)
+	}
+	return strings.Join(values, ", ")
 }
 
 func newMetricViews(snapshot metrics.Snapshot) []metricView {

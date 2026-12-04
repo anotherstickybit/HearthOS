@@ -7,6 +7,8 @@ services:
     container_name: hearthos-local
     init: true
     user: "${HEARTHOS_UID:-1000}:${HEARTHOS_GID:-1000}"
+    group_add:
+      - "${HEARTHOS_DOCKER_GID:-0}"
     environment:
       HEARTHOS_LISTEN_ADDR: "0.0.0.0:8080"
       HEARTHOS_DATA_DIR: "/data"

@@ -10,7 +10,9 @@ import (
 	"os/signal"
 	"syscall"
 
+	"hearthos/internal/apps"
 	"hearthos/internal/config"
+	"hearthos/internal/docker"
 	"hearthos/internal/metrics"
 	"hearthos/internal/server"
 )
@@ -39,6 +41,13 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("create data directory %q: %w", cfg.DataDir, err)
 	}
 
+	dockerClient, err := docker.New()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dockerClient.Close() }()
+	applicationService := apps.NewService(dockerClient)
+
 	metricsService := metrics.NewService(metrics.NewSystemProvider(cfg.Metrics.DiskPaths), cfg.Metrics.RefreshInterval)
 	metricsContext, stopMetrics := context.WithCancel(ctx)
 	metricsDone := make(chan struct{})
@@ -52,8 +61,9 @@ func run(ctx context.Context) error {
 	}()
 
 	httpHandler, err := server.NewHandler(server.Options{
-		Logger:  logger,
-		Metrics: metricsService,
+		Logger:       logger,
+		Metrics:      metricsService,
+		Applications: applicationService,
 		HealthChecker: server.HealthCheckerFunc(func(context.Context) error {
 			_, err := os.Stat(cfg.DataDir)
 			return err

@@ -150,6 +150,7 @@ func TestDomainErrorMapping(t *testing.T) {
 		{name: "not found", err: fmt.Errorf("missing item: %w", domain.ErrNotFound), wantStatus: http.StatusNotFound, wantCode: "not_found"},
 		{name: "validation", err: fmt.Errorf("invalid item: %w", domain.ErrValidation), wantStatus: http.StatusBadRequest, wantCode: "validation_failed"},
 		{name: "conflict", err: fmt.Errorf("duplicate item: %w", domain.ErrConflict), wantStatus: http.StatusConflict, wantCode: "conflict"},
+		{name: "forbidden", err: fmt.Errorf("external item: %w", domain.ErrForbidden), wantStatus: http.StatusForbidden, wantCode: "forbidden"},
 		{name: "unavailable", err: fmt.Errorf("offline: %w", domain.ErrUnavailable), wantStatus: http.StatusServiceUnavailable, wantCode: "unavailable"},
 		{name: "domain internal", err: domain.ErrInternal, wantStatus: http.StatusInternalServerError, wantCode: "internal"},
 		{name: "unknown internal", err: errors.New("secret database details"), wantStatus: http.StatusInternalServerError, wantCode: "internal"},

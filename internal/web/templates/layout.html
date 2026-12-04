@@ -43,7 +43,7 @@
                     <span id="topbar-section" class="topbar__section">{{.Title}}</span>
                 </div>
                 <div class="topbar__actions">
-                    <span class="demo-label">Демо-данные</span>
+                    {{if .DemoData}}<span class="demo-label">Демо-данные</span>{{end}}
                     <div x-data="themeToggle">
                         <button class="icon-button theme-toggle" type="button" @click="toggle" :aria-label="theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'" :aria-pressed="theme === 'light'">
                             <span class="theme-toggle__sun">{{template "icon" "sun"}}</span>
