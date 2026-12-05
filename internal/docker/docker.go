@@ -12,6 +12,7 @@ type Container struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Slug      string          `json:"slug"`
+	Project   string          `json:"project,omitempty"`
 	State     string          `json:"state"`
 	Status    string          `json:"status"`
 	Health    string          `json:"health"`
@@ -52,4 +53,5 @@ type Client interface {
 	Restart(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
 	Logs(ctx context.Context, id string, options LogOptions) (io.ReadCloser, error)
+	ImagePlatformAvailable(ctx context.Context, image, architecture string) (bool, error)
 }

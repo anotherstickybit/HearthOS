@@ -145,6 +145,19 @@ func (client *SDKClient) Logs(ctx context.Context, id string, options LogOptions
 	return reader, nil
 }
 
+func (client *SDKClient) ImagePlatformAvailable(ctx context.Context, image, architecture string) (bool, error) {
+	result, err := client.client.DistributionInspect(ctx, image, mobyclient.DistributionInspectOptions{})
+	if err != nil {
+		return false, translateError(err)
+	}
+	for _, platform := range result.Platforms {
+		if platform.OS == "linux" && platform.Architecture == architecture {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (client *SDKClient) stats(ctx context.Context, id string) (ResourceSummary, error) {
 	result, err := client.client.ContainerStats(ctx, id, mobyclient.ContainerStatsOptions{IncludePreviousSample: true})
 	if err != nil {
@@ -260,6 +273,7 @@ func newContainer(id, name, state, status, health, image, imageID string, labels
 		ID:        id,
 		Name:      name,
 		Slug:      slug,
+		Project:   strings.TrimSpace(labels["com.docker.compose.project"]),
 		State:     state,
 		Status:    status,
 		Health:    health,

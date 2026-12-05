@@ -1,6 +1,6 @@
 # HearthOS
 
-HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell, a live gopsutil-backed system metrics dashboard, and a Docker container manager with strict ownership controls.
+HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell, a live gopsutil-backed system metrics dashboard, and a Docker container manager with strict ownership controls and dedicated qBittorrent/Plex installation flows.
 
 ## Local development
 
@@ -22,7 +22,7 @@ make smoke
 make docker-down
 ```
 
-The native server defaults to `127.0.0.1:8080` and `./data`. The container listens on all interfaces only inside its isolated container network; Compose publishes it exclusively on `127.0.0.1:8080`. The container retains its non-root UID and receives only the Docker socket's group through `HEARTHOS_DOCKER_GID` (default `0` for Docker Desktop); set this to the socket-owning group on other hosts. Docker socket access is effectively privileged.
+The native server defaults to `127.0.0.1:8080` and `./data`. The container listens on all interfaces only inside its isolated container network; Compose publishes it exclusively on `127.0.0.1:8080`. `make docker-up` supplies absolute host data/media paths so Compose projects created through the Docker socket bind the same host directories that HearthOS validates. The container retains its non-root UID and receives only the Docker socket's group through `HEARTHOS_DOCKER_GID` (default `0` for Docker Desktop); set this to the socket-owning group on other hosts. Docker socket access is effectively privileged.
 
 ## Application shell
 
@@ -39,6 +39,16 @@ The Applications screen lists running and stopped Docker containers with state, 
 `GET /api/v1/applications` and `GET /api/v1/applications/{id}` return container summaries and details. Recent logs are available at `GET /api/v1/applications/{id}/logs?tail=100`, with a live stream at `GET /api/v1/applications/{id}/logs/stream`. Log tails are limited to 500 lines and each read or stream is limited to 1 MiB.
 
 Managed containers support `POST /api/v1/applications/{id}/actions/start`, `stop`, `restart`, and `remove`. Removal never removes Docker volumes. The backend rechecks the `com.hearthos.app=<slug>` label immediately before every mutation and uses the inspected immutable container ID. Every mutation against an external container returns `403 Forbidden`, including direct API requests that bypass the disabled UI controls. External containers remain visible and their details and logs remain readable.
+
+## qBittorrent and Plex installation
+
+The Applications screen provides only the two built-in setup flows. qBittorrent uses the pinned `lscr.io/linuxserver/qbittorrent:5.1.4` image; Plex uses `lscr.io/linuxserver/plex:1.42.1`. HearthOS checks the registry manifest for the current Linux architecture before starting either project.
+
+qBittorrent setup configures its web and torrent ports, download directory, PUID, and PGID. Plex setup configures web/discovery/DLNA ports, config, transcode and media directories, PUID/PGID, and an optional one-time claim token. Plex mounts the media directory read-only. Paths must be absolute; missing directories are created and checked for the required access. Download/media paths must not overlap application configuration or contain HearthOS's own data directory.
+
+HearthOS writes `compose.yaml` and `installation.json` only under `./data/apps/qbittorrent/` or `./data/apps/plex/`. Compose projects and containers use the stable `hearthos-qbittorrent` and `hearthos-plex` names. The adapter executes `docker compose` with explicit argument arrays, never a shell command built from setup values. Installation state and user parameters survive HearthOS restarts; an interrupted installation is marked failed and its project is cleaned up when ownership can be verified.
+
+`POST /api/v1/installations/{slug}` accepts the setup parameters, and `GET /api/v1/installations/{slug}` returns status without the Plex claim token. `POST /api/v1/installations/{slug}/uninstall` removes only the owned Compose project. It preserves configuration, downloads, media, and generated files. Deleting those files requires a separate `POST /api/v1/installations/{slug}/data/delete` request after uninstall, explicit config/data selections, and the application slug as confirmation. Compose down is refused if an external container is present in the project.
 
 ## Live metrics
 
@@ -64,6 +74,7 @@ Copy `config.example.yaml` to `data/config.yaml` to change local settings. Envir
 - `HEARTHOS_SHUTDOWN_TIMEOUT`
 - `HEARTHOS_METRICS_REFRESH_INTERVAL`
 - `HEARTHOS_METRICS_DISK_PATHS` (comma-separated)
+- `HEARTHOS_HOST_DATA_DIR` and `HEARTHOS_HOST_MEDIA_DIR` (Docker daemon host paths; set automatically by `make docker-up`)
 
 Duration values use Go syntax such as `5s` or `1m`. Log formats are `text` and `json`; log levels are the standard `slog` levels. Metrics disk paths default to `/`; add the SSD or media mount paths relevant to the host in `metrics.disk_paths`.
 

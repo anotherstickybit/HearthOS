@@ -202,23 +202,25 @@ Verified in Chrome against native macOS and Docker on Linux/ARM64 in both themes
 
 ### Work
 
-- [ ] Add two dedicated built-in Compose definitions: `qbittorrent` and `plex`; do not add a catalog or generic app-template subsystem.
-- [ ] Pin tested ARM64-compatible image versions and make updates explicit.
-- [ ] Add dedicated setup forms: qBittorrent ports/download path/PUID/PGID and Plex ports/config/transcode/media paths/claim-token flow where required.
-- [ ] Validate ports, paths, required values, existing installations, and ARM64 image availability before installation.
-- [ ] Generate Compose files only under `./data/apps/qbittorrent/` and `./data/apps/plex/`, using stable `hearthos-qbittorrent` and `hearthos-plex` project names.
-- [ ] Implement Compose up/down through a narrow adapter using explicit argument arrays, never shell interpolation of user input.
-- [ ] Apply HearthOS ownership labels and persist installation state and user parameters.
-- [ ] Handle image-pull and startup failures with readable errors and cleanup of partial projects.
-- [ ] Make data deletion a separate, explicit, confirmed operation; normal uninstall preserves configs, downloads, and media.
-- [ ] Show install progress and resulting status on the Applications screen, with only qBittorrent and Plex setup actions.
+- [x] Add two dedicated built-in Compose definitions: `qbittorrent` and `plex`; do not add a catalog or generic app-template subsystem.
+- [x] Pin tested ARM64-compatible image versions and make updates explicit.
+- [x] Add dedicated setup forms: qBittorrent ports/download path/PUID/PGID and Plex ports/config/transcode/media paths/claim-token flow where required.
+- [x] Validate ports, paths, required values, existing installations, and ARM64 image availability before installation.
+- [x] Generate Compose files only under `./data/apps/qbittorrent/` and `./data/apps/plex/`, using stable `hearthos-qbittorrent` and `hearthos-plex` project names.
+- [x] Implement Compose up/down through a narrow adapter using explicit argument arrays, never shell interpolation of user input.
+- [x] Apply HearthOS ownership labels and persist installation state and user parameters.
+- [x] Handle image-pull and startup failures with readable errors and cleanup of partial projects.
+- [x] Make data deletion a separate, explicit, confirmed operation; normal uninstall preserves configs, downloads, and media.
+- [x] Show install progress and resulting status on the Applications screen, with only qBittorrent and Plex setup actions.
 
 ### Exit criteria
 
-- [ ] qBittorrent and Plex install and run locally through their dedicated setup flows.
-- [ ] Occupied ports, invalid paths, repeat installs, unavailable ARM64 images, and pull failures produce safe, understandable errors.
-- [ ] Both applications survive HearthOS restart and remain manageable.
-- [ ] Uninstall never removes external containers and does not delete application configuration, downloads, or media unless separately confirmed.
+- [x] qBittorrent and Plex install and run locally through their dedicated setup flows.
+- [x] Occupied ports, invalid paths, repeat installs, unavailable ARM64 images, and pull failures produce safe, understandable errors.
+- [x] Both applications survive HearthOS restart and remain manageable.
+- [x] Uninstall never removes external containers and does not delete application configuration, downloads, or media unless separately confirmed.
+
+Verified with real ARM64 qBittorrent 5.1.4 and Plex 1.42.1 containers, including web readiness, persistent installation state, safe uninstall, and confirmed deletion of disposable data. Native and Docker browser flows passed in dark and light themes with validation, narrow-screen layout, restart persistence, readable Russian notifications, and no console errors. Race-enabled unit tests, Docker integration tests, lint, native/ARM64 builds, and HTTP smoke checks pass; test resources were removed.
 
 ## Stage 6 — Authentication, first-run setup, settings, and file manager
 

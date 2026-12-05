@@ -12,15 +12,19 @@ import (
 )
 
 type FakeClient struct {
-	mu         sync.Mutex
-	containers map[string]Container
-	logs       map[string]string
+	mu             sync.Mutex
+	containers     map[string]Container
+	logs           map[string]string
+	imagePlatforms map[string][]string
+	imageErrors    map[string]error
 }
 
 func NewFakeClient(containers ...Container) *FakeClient {
 	client := &FakeClient{
-		containers: make(map[string]Container, len(containers)),
-		logs:       make(map[string]string, len(containers)),
+		containers:     make(map[string]Container, len(containers)),
+		logs:           make(map[string]string, len(containers)),
+		imagePlatforms: make(map[string][]string),
+		imageErrors:    make(map[string]error),
 	}
 	for _, item := range containers {
 		if item.ID == "" {
@@ -106,6 +110,51 @@ func (client *FakeClient) Logs(ctx context.Context, id string, _ LogOptions) (io
 		return nil, fmt.Errorf("container %q: %w", id, domain.ErrNotFound)
 	}
 	return io.NopCloser(strings.NewReader(client.logs[id])), nil
+}
+
+func (client *FakeClient) ImagePlatformAvailable(ctx context.Context, image, architecture string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	if err := client.imageErrors[image]; err != nil {
+		return false, err
+	}
+	platforms, configured := client.imagePlatforms[image]
+	if !configured {
+		return architecture == "arm64" || architecture == "amd64", nil
+	}
+	for _, platform := range platforms {
+		if platform == architecture {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (client *FakeClient) SetImagePlatforms(image string, platforms ...string) {
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	client.imagePlatforms[image] = append([]string{}, platforms...)
+}
+
+func (client *FakeClient) SetImageError(image string, err error) {
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	client.imageErrors[image] = err
+}
+
+func (client *FakeClient) PutContainer(item Container) {
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	if item.ID == "" {
+		item.ID = item.Name
+	}
+	if item.Slug != "" {
+		item.Managed = true
+	}
+	client.containers[item.ID] = cloneContainer(item)
 }
 
 func (client *FakeClient) SetLogs(id, value string) {

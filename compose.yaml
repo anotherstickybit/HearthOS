@@ -12,6 +12,8 @@ services:
     environment:
       HEARTHOS_LISTEN_ADDR: "0.0.0.0:8080"
       HEARTHOS_DATA_DIR: "/data"
+      HEARTHOS_HOST_DATA_DIR: "${HEARTHOS_HOST_DATA_DIR}"
+      HEARTHOS_HOST_MEDIA_DIR: "${HEARTHOS_HOST_MEDIA_DIR}"
       HEARTHOS_LOG_FORMAT: "json"
     ports:
       - "127.0.0.1:8080:8080"

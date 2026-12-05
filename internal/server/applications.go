@@ -161,6 +161,7 @@ func (h *handler) handleApplicationAction(w http.ResponseWriter, r *http.Request
 
 func (h *handler) applicationsPageData(r *http.Request) pageData {
 	data := newPageData("/applications", metrics.Snapshot{}, nil)
+	data.Installations = newInstallationViews(h.applications, r.URL.Query().Get("setup"))
 	items, err := h.applications.List(r.Context())
 	if err != nil {
 		h.logApplicationError(r, "render applications", err)

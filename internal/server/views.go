@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"hearthos/internal/apps"
 	"hearthos/internal/docker"
 	"hearthos/internal/metrics"
 )
@@ -24,6 +25,9 @@ type pageData struct {
 	ApplicationSummary   applicationSummaryView
 	ApplicationsError    bool
 	ApplicationLogsError bool
+	Installations        []installationView
+	SetupSlug            string
+	SetupError           string
 	Downloads            []downloadView
 	Files                []fileView
 }
@@ -62,6 +66,21 @@ type applicationView struct {
 	Selected  bool
 	Project   string
 	Logs      []string
+}
+
+type installationView struct {
+	Slug          string
+	Name          string
+	Image         string
+	State         string
+	Status        string
+	Tone          string
+	Message       string
+	Params        apps.InstallParams
+	Expanded      bool
+	CanInstall    bool
+	CanUninstall  bool
+	CanDeleteData bool
 }
 
 type applicationSummaryView struct {
@@ -143,6 +162,55 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 	return data
 }
 
+func newInstallationViews(service *apps.Service, setupSlug string) []installationView {
+	states := make(map[string]apps.Installation)
+	for _, item := range service.Installations() {
+		states[item.Slug] = item
+	}
+	views := make([]installationView, 0, 2)
+	for _, slug := range []string{apps.QBittorrentSlug, apps.PlexSlug} {
+		definition, _ := apps.DefinitionFor(slug)
+		item, exists := states[slug]
+		if !exists {
+			item = apps.Installation{Slug: slug, State: apps.StateNotInstalled}
+		}
+		params := item.Params
+		if params.WebPort == 0 {
+			params, _ = service.Defaults(slug)
+		}
+		params.ClaimToken = ""
+		status, tone := installationStatus(item.State)
+		views = append(views, installationView{
+			Slug:          slug,
+			Name:          definition.Name,
+			Image:         definition.Image,
+			State:         string(item.State),
+			Status:        status,
+			Tone:          tone,
+			Message:       item.Message,
+			Params:        params,
+			Expanded:      setupSlug == slug || item.State == apps.StateFailed || item.State == apps.StateInstalling,
+			CanInstall:    item.State == apps.StateNotInstalled || item.State == apps.StateFailed,
+			CanUninstall:  item.State == apps.StateInstalled || item.State == apps.StateFailed,
+			CanDeleteData: item.State == apps.StateNotInstalled && item.Project != "",
+		})
+	}
+	return views
+}
+
+func installationStatus(state apps.InstallationState) (string, string) {
+	switch state {
+	case apps.StateInstalling:
+		return "Установка", "accent"
+	case apps.StateInstalled:
+		return "Установлено", "success"
+	case apps.StateFailed:
+		return "Ошибка установки", "danger"
+	default:
+		return "Не установлено", "neutral"
+	}
+}
+
 func newApplicationViews(items []docker.Container, selectedID string) []applicationView {
 	views := make([]applicationView, 0, len(items))
 	selectedIndex := -1
@@ -168,7 +236,9 @@ func newApplicationViews(items []docker.Container, selectedID string) []applicat
 			resources = cpu + " · " + formatBytes(item.Resources.MemoryBytes)
 		}
 		project := "Внешний контейнер"
-		if item.Managed {
+		if item.Project != "" {
+			project = item.Project
+		} else if item.Managed {
 			project = "hearthos-" + item.Slug
 		}
 		views = append(views, applicationView{
@@ -245,12 +315,16 @@ func formatApplicationPorts(ports []docker.Port) string {
 		return "—"
 	}
 	values := make([]string, 0, len(ports))
+	seen := make(map[string]bool, len(ports))
 	for _, port := range ports {
 		value := fmt.Sprintf("%d/%s", port.Private, port.Protocol)
 		if port.Public > 0 {
 			value = fmt.Sprintf("%d→%s", port.Public, value)
 		}
-		values = append(values, value)
+		if !seen[value] {
+			values = append(values, value)
+			seen[value] = true
+		}
 	}
 	return strings.Join(values, ", ")
 }

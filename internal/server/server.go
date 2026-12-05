@@ -98,6 +98,10 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Get("/api/v1/applications/{id}/logs", h.handleApplicationLogs)
 	router.Get("/api/v1/applications/{id}/logs/stream", h.handleApplicationLogStream)
 	router.Post("/api/v1/applications/{id}/actions/{action}", h.handleApplicationAction)
+	router.Get("/api/v1/installations/{slug}", h.handleInstallation)
+	router.Post("/api/v1/installations/{slug}", h.handleInstall)
+	router.Post("/api/v1/installations/{slug}/uninstall", h.handleUninstall)
+	router.Post("/api/v1/installations/{slug}/data/delete", h.handleDeleteApplicationData)
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, domain.ErrNotFound)
 	})
@@ -185,6 +189,10 @@ func respondError(w http.ResponseWriter, r *http.Request, err error) {
 		details = apiError{status: http.StatusServiceUnavailable, code: "unavailable", message: "service unavailable"}
 	default:
 		details = apiError{status: http.StatusInternalServerError, code: "internal", message: "internal server error"}
+	}
+	var public interface{ PublicMessage() string }
+	if errors.As(err, &public) {
+		details.message = public.PublicMessage()
 	}
 	writeError(w, r, details)
 }

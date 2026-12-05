@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/hearthos ./cmd/hearthos
 
 FROM alpine:3.22
-RUN addgroup -S hearthos && adduser -S -G hearthos hearthos
+RUN apk add --no-cache docker-cli-compose && addgroup -S hearthos && adduser -S -G hearthos hearthos
 COPY --from=build /out/hearthos /usr/local/bin/hearthos
 
 USER hearthos

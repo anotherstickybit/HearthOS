@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"hearthos/internal/apps"
@@ -46,7 +47,11 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = dockerClient.Close() }()
-	applicationService := apps.NewService(dockerClient)
+	applicationService, err := apps.NewServiceWithCompose(dockerClient, cfg.DataDir, apps.NewExecCompose(), runtime.GOARCH)
+	if err != nil {
+		return fmt.Errorf("initialize application installations: %w", err)
+	}
+	applicationService.SetHostPaths(os.Getenv("HEARTHOS_HOST_DATA_DIR"), os.Getenv("HEARTHOS_HOST_MEDIA_DIR"))
 
 	metricsService := metrics.NewService(metrics.NewSystemProvider(cfg.Metrics.DiskPaths), cfg.Metrics.RefreshInterval)
 	metricsContext, stopMetrics := context.WithCancel(ctx)

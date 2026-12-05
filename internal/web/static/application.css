@@ -1813,3 +1813,137 @@ input:read-only {
         transition-duration: 0.01ms !important;
     }
 }
+
+.installation-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.installation-card {
+    min-width: 0;
+    padding: 0;
+}
+
+.installation-card summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    cursor: pointer;
+    list-style: none;
+}
+
+.installation-card summary::-webkit-details-marker {
+    display: none;
+}
+
+.installation-card summary > .badge {
+    margin-left: auto;
+}
+
+.installation-card__title {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.installation-card__title small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.installation-card__body {
+    padding: 0 var(--space-5) var(--space-5);
+    border-top: var(--border-width) solid var(--border);
+}
+
+.installation-card__body > .alert,
+.installation-message {
+    margin-top: var(--space-4);
+}
+
+.installation-message {
+    margin-bottom: 0;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+}
+
+.install-progress,
+.install-request {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+}
+
+.install-request {
+    display: none;
+}
+
+.install-request.htmx-request {
+    display: flex;
+}
+
+.delete-data-form {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: var(--border-width) solid var(--border);
+}
+
+.delete-data-form p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.check-field {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+}
+
+.check-field input {
+    width: 1rem;
+    min-height: 1rem;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.delete-data-form .button {
+    justify-self: start;
+}
+
+@media (max-width: 60rem) {
+    .installation-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 45rem) {
+    .installation-card summary {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        padding: var(--space-4);
+    }
+
+    .installation-card summary > .badge {
+        margin-left: 3.35rem;
+    }
+
+    .installation-card__body {
+        padding: 0 var(--space-4) var(--space-4);
+    }
+}

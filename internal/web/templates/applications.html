@@ -2,10 +2,61 @@
 <div class="page-heading">
     <div><span class="eyebrow">Контейнеры</span><h1>Приложения</h1><p>{{.Description}}</p></div>
     <div class="button-group">
-        <button class="button button--secondary" type="button" @click="$dispatch('toast', { message: 'Установка qBittorrent будет доступна на этапе 5', tone: 'success' })">{{template "icon" "plus"}}qBittorrent</button>
-        <button class="button button--primary" type="button" @click="$dispatch('toast', { message: 'Установка Plex будет доступна на этапе 5', tone: 'success' })">{{template "icon" "plus"}}Plex</button>
+        <a class="button button--secondary" href="/applications?setup=qbittorrent#setup-qbittorrent" hx-get="/applications?setup=qbittorrent" hx-target="#page-content" hx-push-url="true">{{template "icon" "plus"}}qBittorrent</a>
+        <a class="button button--primary" href="/applications?setup=plex#setup-plex" hx-get="/applications?setup=plex" hx-target="#page-content" hx-push-url="true">{{template "icon" "plus"}}Plex</a>
     </div>
 </div>
+<section class="installation-grid" aria-label="Установка приложений">
+{{range .Installations}}
+    <details class="card installation-card" id="setup-{{.Slug}}" {{if .Expanded}}open{{end}}>
+        <summary><span class="app-icon app-icon--{{.Slug}}">{{template "icon" "apps"}}</span><span class="installation-card__title"><strong>{{.Name}}</strong><small class="mono">{{.Image}}</small></span>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</summary>
+        <div class="installation-card__body">
+            {{if .Message}}<p class="installation-message">{{.Message}}</p>{{end}}
+            {{if eq .State "installing"}}<div class="install-progress" role="status"><span class="spinner"></span><span>Устанавливаем {{.Name}}. Не закрывайте HearthOS.</span></div>{{end}}
+            {{if and $.SetupError (eq $.SetupSlug .Slug)}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Операция не выполнена" "Description" $.SetupError}}{{end}}
+            {{if .CanInstall}}
+            <form hx-post="/api/v1/installations/{{.Slug}}" hx-target="#page-content" hx-swap="innerHTML" hx-indicator="#install-request-{{.Slug}}" hx-disabled-elt="button">
+                {{if eq .Slug "qbittorrent"}}
+                <div class="form-grid">
+                    <label class="field"><span>Веб-порт</span><input name="web_port" type="number" min="1" max="65535" value="{{.Params.WebPort}}" required><small>Интерфейс qBittorrent</small></label>
+                    <label class="field"><span>Порт торрентов</span><input name="torrent_port" type="number" min="1" max="65535" value="{{.Params.TorrentPort}}" required><small>Один порт для TCP и UDP</small></label>
+                    <label class="field field--wide"><span>Каталог загрузок</span><input name="download_path" type="text" value="{{.Params.DownloadPath}}" required><small>Абсолютный путь; каталог будет создан при необходимости</small></label>
+                    <label class="field"><span>PUID</span><input name="puid" type="number" min="0" max="65534" value="{{.Params.PUID}}" required></label>
+                    <label class="field"><span>PGID</span><input name="pgid" type="number" min="0" max="65534" value="{{.Params.PGID}}" required></label>
+                </div>
+                {{else}}
+                <div class="form-grid">
+                    <label class="field"><span>Веб-порт</span><input name="web_port" type="number" min="1" max="65535" value="{{.Params.WebPort}}" required><small>Веб-интерфейс Plex</small></label>
+                    <label class="field"><span>Порт обнаружения</span><input name="discovery_port" type="number" min="1" max="65532" value="{{.Params.DiscoveryPort}}" required><small>Также используются следующие три UDP-порта</small></label>
+                    <label class="field"><span>Порт DLNA</span><input name="dlna_port" type="number" min="1" max="65533" value="{{.Params.DLNAPort}}" required><small>Следующие два порта используются для DLNA UDP и Bonjour</small></label>
+                    <label class="field"><span>Plex claim token</span><input name="claim_token" type="password" value="" autocomplete="off"><small>Необязательно; нужен только для первичной привязки сервера</small></label>
+                    <label class="field field--wide"><span>Каталог конфигурации</span><input name="config_path" type="text" value="{{.Params.ConfigPath}}" required></label>
+                    <label class="field field--wide"><span>Каталог транскодирования</span><input name="transcode_path" type="text" value="{{.Params.TranscodePath}}" required></label>
+                    <label class="field field--wide"><span>Каталог медиатеки</span><input name="media_path" type="text" value="{{.Params.MediaPath}}" required><small>Монтируется в Plex только для чтения</small></label>
+                    <label class="field"><span>PUID</span><input name="puid" type="number" min="0" max="65534" value="{{.Params.PUID}}" required></label>
+                    <label class="field"><span>PGID</span><input name="pgid" type="number" min="0" max="65534" value="{{.Params.PGID}}" required></label>
+                </div>
+                {{end}}
+                <div class="install-request" id="install-request-{{.Slug}}" role="status"><span class="spinner"></span><span>Проверяем образ, загружаем слои и запускаем проект…</span></div>
+                <div class="form-actions"><button class="button button--primary" type="submit">{{template "icon" "plus"}}Установить {{.Name}}</button></div>
+            </form>
+            {{end}}
+            {{if .CanUninstall}}
+            <div class="form-actions"><button class="button button--danger" type="button" hx-post="/api/v1/installations/{{.Slug}}/uninstall" hx-target="#page-content" hx-confirm="Удалить контейнеры {{.Name}}? Конфигурация, загрузки и медиафайлы останутся на диске.">Удалить приложение, сохранить данные</button></div>
+            {{end}}
+            {{if .CanDeleteData}}
+            <form class="delete-data-form" hx-post="/api/v1/installations/{{.Slug}}/data/delete" hx-target="#page-content" hx-confirm="Безвозвратно удалить выбранные каталоги {{.Name}}? Это действие нельзя отменить.">
+                <strong>Отдельное удаление данных</strong><p>Приложение уже удалено. Выберите, что нужно стереть безвозвратно.</p>
+                <label class="check-field"><input type="checkbox" name="config" value="true"><span>Конфигурация и сохранённые параметры</span></label>
+                <label class="check-field"><input type="checkbox" name="app_data" value="true"><span>{{if eq .Slug "qbittorrent"}}Загруженные файлы{{else}}Медиатека{{end}}</span></label>
+                <label class="field"><span>Введите <span class="mono">{{.Slug}}</span> для подтверждения</span><input name="confirmation" type="text" autocomplete="off" required></label>
+                <button class="button button--danger" type="submit">Удалить выбранные данные</button>
+            </form>
+            {{end}}
+        </div>
+    </details>
+{{end}}
+</section>
 <div class="summary-grid">
     <div class="summary-card"><span>Всего приложений</span><strong>{{.ApplicationSummary.Total}}</strong><small>{{.ApplicationSummary.Managed}} управляются HearthOS</small></div>
     <div class="summary-card"><span>Работают</span><strong class="text-success">{{.ApplicationSummary.Running}}</strong><small>Контейнеры в состоянии running</small></div>
@@ -14,7 +65,7 @@
 {{if .ApplicationsError}}
     {{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Docker недоступен" "Description" "Не удалось получить список контейнеров. Проверьте Docker и повторите попытку."}}
 {{else if not .Applications}}
-    <section class="card">{{template "empty-state" dict "Icon" "apps" "Title" "Контейнеры не найдены" "Description" "Docker не сообщает ни об управляемых, ни о внешних контейнерах."}}</section>
+    <section class="card">{{template "empty-state" dict "Icon" "apps" "Title" "Контейнеры не найдены" "Description" "Установите qBittorrent или Plex через формы выше. Внешние контейнеры также появятся здесь."}}</section>
 {{else}}
 <section class="card table-card">
     {{template "section-heading" dict "Title" "Все приложения" "Description" "Внешние контейнеры доступны только для просмотра"}}
@@ -30,7 +81,7 @@
             {{if .Managed}}
                 {{if ne .State "running"}}<button class="icon-button" type="button" aria-label="Запустить {{.Name}}" hx-post="/api/v1/applications/{{.ID}}/actions/start" hx-target="#page-content" hx-swap="innerHTML">{{template "icon" "play"}}</button>{{end}}
                 {{if eq .State "running"}}<button class="icon-button" type="button" aria-label="Перезапустить {{.Name}}" hx-post="/api/v1/applications/{{.ID}}/actions/restart" hx-target="#page-content" hx-swap="innerHTML">{{template "icon" "refresh"}}</button><button class="icon-button icon-button--danger" type="button" aria-label="Остановить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Остановить {{.Name}}?', message: 'Сервис станет недоступен до повторного запуска.', confirmLabel: 'Остановить', request: { url: '/api/v1/applications/{{.ID}}/actions/stop' } })">{{template "icon" "stop"}}</button>{{end}}
-                <button class="icon-button icon-button--danger" type="button" aria-label="Удалить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Удалить {{.Name}}?', message: 'Будет удалён только контейнер. Тома, конфигурация и данные останутся на диске.', confirmLabel: 'Удалить', request: { url: '/api/v1/applications/{{.ID}}/actions/remove' } })">{{template "icon" "trash"}}</button>
+                <button class="icon-button icon-button--danger" type="button" aria-label="Удалить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Удалить {{.Name}}?', message: 'Будут удалены только контейнеры. Конфигурация, загрузки и медиафайлы останутся на диске.', confirmLabel: 'Удалить', request: { url: '/api/v1/applications/{{.ID}}/actions/remove' } })">{{template "icon" "trash"}}</button>
             {{else}}<button class="icon-button" type="button" disabled title="Внешний контейнер доступен только для просмотра" aria-label="Управление {{.Name}} недоступно">{{template "icon" "more"}}</button>{{end}}
         </div></td>
     </tr>{{end}}</tbody></table></div>

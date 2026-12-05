@@ -9,10 +9,10 @@ run:
 
 docker-up:
 	mkdir -p data testdata/media
-	HEARTHOS_UID=$$(id -u) HEARTHOS_GID=$$(id -g) $(COMPOSE) up --build -d
+	HEARTHOS_HOST_DATA_DIR="$(CURDIR)/data" HEARTHOS_HOST_MEDIA_DIR="$(CURDIR)/testdata/media" HEARTHOS_UID=$$(id -u) HEARTHOS_GID=$$(id -g) $(COMPOSE) up --build -d
 
 docker-down:
-	$(COMPOSE) down --remove-orphans
+	HEARTHOS_HOST_DATA_DIR="$(CURDIR)/data" HEARTHOS_HOST_MEDIA_DIR="$(CURDIR)/testdata/media" $(COMPOSE) down --remove-orphans
 
 test:
 	go test -race ./...
