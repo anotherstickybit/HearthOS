@@ -10,6 +10,13 @@ metrics:
   refresh_interval: "2s"
   disk_paths:
     - "/"
+auth:
+  session_ttl: "12h"
+  secure_cookies: false
+files:
+  allowed_roots:
+    - "./testdata/media"
+  max_upload_bytes: 1073741824
 log:
   level: "info"
   format: "text"

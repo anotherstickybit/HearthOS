@@ -1,0 +1,45 @@
+{{define "auth-head"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{.Title}} — HearthOS</title>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('hearthos-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (_) { document.documentElement.dataset.theme = 'dark'; }</script>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/application.css">{{end}}
+
+{{define "auth-brand"}}<div class="auth-brand"><svg class="brand__mark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M20 4 34 14v16l-14 7L6 30V14L20 4Z" stroke="currentColor" stroke-width="2.4"/><path d="M20 12c1 4-4 5-4 10a6 6 0 0 0 12 0c0-3-2-5-4-7 0 4-2 5-3 5 1-4-1-8-1-8Z" fill="currentColor"/></svg><div><strong>HearthOS</strong><span>Ваш дом. Ваши данные.</span></div></div>{{end}}
+
+{{define "setup"}}<!doctype html>
+<html lang="ru" data-theme="dark"><head>{{template "auth-head" .}}</head>
+<body class="auth-body"><main class="auth-shell">
+    {{template "auth-brand" .}}
+    <section class="card auth-card" aria-labelledby="setup-title">
+        <span class="eyebrow">Первый запуск</span><h1 id="setup-title">Настройте HearthOS</h1>
+        <p>Создайте единственную учётную запись владельца и выберите каталоги, доступные файловому менеджеру.</p>
+        {{if .Error}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Настройка не завершена" "Description" .Error}}{{end}}
+        <div class="setup-checks" aria-label="Проверка готовности">
+            {{range .Checks}}<div class="setup-check"><span class="status-dot{{if not .OK}} status-dot--warning{{end}}"></span><div><strong>{{.Name}}</strong><small>{{.Detail}}</small></div><span class="badge badge--{{if .OK}}success{{else}}warning{{end}}">{{if .OK}}Готово{{else}}Проверить{{end}}</span></div>{{else}}<p>Проверки окружения будут выполнены при запуске.</p>{{end}}
+        </div>
+        <form method="post" action="/setup" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <label class="field"><span>Пароль владельца</span><input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required autofocus><small>От 12 до 72 байт. Пароль по умолчанию отсутствует.</small></label>
+            <label class="field"><span>Повторите пароль</span><input name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+            <label class="field"><span>Разрешённые корни файлов</span><textarea name="allowed_roots" rows="3" required>{{.RootsText}}</textarea><small>Один абсолютный путь на строку. Каталоги будут созданы при необходимости.</small></label>
+            <button class="button button--primary" type="submit">Завершить настройку</button>
+        </form>
+    </section>
+</main></body></html>{{end}}
+
+{{define "login"}}<!doctype html>
+<html lang="ru" data-theme="dark"><head>{{template "auth-head" .}}</head>
+<body class="auth-body"><main class="auth-shell">
+    {{template "auth-brand" .}}
+    <section class="card auth-card auth-card--login" aria-labelledby="login-title">
+        <span class="eyebrow">Локальный доступ</span><h1 id="login-title">Войдите в HearthOS</h1><p>Используйте пароль владельца, заданный при первичной настройке.</p>
+        {{if .Error}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Вход не выполнен" "Description" .Error}}{{end}}
+        <form method="post" action="/login" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{.Next}}">
+            <label class="field"><span>Пароль</span><input name="password" type="password" maxlength="72" autocomplete="current-password" required autofocus></label>
+            <button class="button button--primary" type="submit">Войти</button>
+        </form>
+    </section>
+</main></body></html>{{end}}

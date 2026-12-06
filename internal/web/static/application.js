@@ -340,6 +340,12 @@ document.addEventListener('alpine:init', () => {
     }));
 });
 
+document.body.addEventListener('htmx:configRequest', (event) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(event.detail.verb.toUpperCase())) return;
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+    if (token) event.detail.headers['X-CSRF-Token'] = token;
+});
+
 document.body.addEventListener('htmx:afterSwap', (event) => {
     if (event.detail.target?.id === 'page-content') {
         event.detail.target.focus({ preventScroll: true });

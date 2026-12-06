@@ -1,6 +1,6 @@
 # HearthOS
 
-HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell, a live gopsutil-backed system metrics dashboard, and a Docker container manager with strict ownership controls and dedicated qBittorrent/Plex installation flows.
+HearthOS is a home-server dashboard for qBittorrent and Plex. The repository currently contains the five-screen application shell, live system metrics, a Docker container manager with strict ownership controls, dedicated qBittorrent/Plex installation flows, single-user authentication, persistent settings, and a secure file manager.
 
 ## Local development
 
@@ -12,13 +12,19 @@ Run natively:
 make run
 ```
 
-Open `http://127.0.0.1:8080` or run `make smoke` in another terminal.
+Open `http://127.0.0.1:8080`. A fresh data directory opens the setup wizard; create an owner password of 12–72 bytes and choose at least one writable file root. There is no default password.
+
+Run the authenticated smoke check in another terminal, using the password chosen during setup. On a fresh instance, the smoke check completes setup with this password and the default allowed root:
+
+```sh
+HEARTHOS_SMOKE_PASSWORD='your owner password' make smoke
+```
 
 Run through Docker:
 
 ```sh
 make docker-up
-make smoke
+HEARTHOS_SMOKE_PASSWORD='your owner password' make smoke
 make docker-down
 ```
 
@@ -26,11 +32,29 @@ The native server defaults to `127.0.0.1:8080` and `./data`. The container liste
 
 ## Application shell
 
-The Russian-language UI exposes Dashboard, Applications, Downloads, Files, and Settings at `/dashboard`, `/applications`, `/downloads`, `/files`, and `/settings`. The root path renders the dashboard. No application catalog or store route is included.
+The Russian-language UI exposes Dashboard, Applications, Downloads, Files, and Settings at `/dashboard`, `/applications`, `/downloads`, `/files`, and `/settings`. After authentication, the root path renders the dashboard. No application catalog or store route is included.
 
 Dark and light themes follow the system preference initially and persist an explicit choice in the browser's `hearthos-theme` local-storage key. Shared Go templates provide navigation, cards, tables, badges, forms, dialogs, toasts, progress bars, tabs, empty/error/loading states, and log panels. Navigation uses htmx fragments; browser refreshes render the same page content as a full document.
 
-htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. Torrent, file, and settings screens remain demonstrational and do not perform mutations.
+htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. The Downloads screen remains demonstrational and does not perform torrent mutations.
+
+## Authentication and setup
+
+Fresh installations require setup at `/setup`; subsequent visits use `/login`. The wizard reports Docker access, free-space, and writable-data checks before saving the bcrypt password hash in `data/auth.json` with owner-only permissions. No password or session secret is shipped with the application.
+
+All pages and APIs require authentication except setup, login, static assets, and the non-sensitive health endpoints. Opaque sessions are held in server memory and expire after 12 hours by default, so a server restart requires signing in again. The `hearthos_session` cookie is `HttpOnly` and `SameSite=Lax`; set `auth.secure_cookies` or `HEARTHOS_AUTH_SECURE_COOKIES=true` when serving through HTTPS. Logout invalidates the current session, and changing the password revokes every other session. Repeated login failures are throttled per client IP.
+
+State-changing requests require the session's CSRF token. Browser forms submit it as `csrf_token`, and htmx sends `X-CSRF-Token`; direct API clients must use the authenticated cookie and the same header.
+
+## Settings
+
+Settings are persisted in `data/settings.json` with owner-only permissions. General settings control allowed file roots and the metrics refresh interval. The qBittorrent URL/username/password and Plex URL/token are stored for their integrations; public API responses and rendered forms expose only whether a secret is already set. Leaving a secret field empty preserves its stored value. `GET /api/v1/settings` returns the redacted view, while `POST /api/v1/settings/general`, `/integrations`, and `/password` apply changes.
+
+## File manager
+
+The Files screen supports navigation, breadcrumbs, sizes, storage usage, folder creation, rename/move, confirmed deletion, upload, and download within configured roots. `GET /api/v1/files` lists a directory, `POST /api/v1/files/directories` creates one, `POST /api/v1/files/move` renames or moves an entry, and `DELETE /api/v1/files` deletes it. `POST /api/v1/files/upload` accepts one multipart `file`; `GET /api/v1/files/download` streams a file as an attachment.
+
+Requests identify a root by its listed name and use paths relative to that root. Every operation resolves and validates the path server-side. Absolute-path escapes, `../` traversal, symlinks that leave a root, cross-root moves, and destination overwrites are rejected. Uploads stream through a temporary file and are completed without replacing an existing file; downloads are streamed rather than loaded into memory. The upload limit defaults to 1 GiB and is configured by `files.max_upload_bytes`.
 
 ## Docker application manager
 
@@ -74,9 +98,13 @@ Copy `config.example.yaml` to `data/config.yaml` to change local settings. Envir
 - `HEARTHOS_SHUTDOWN_TIMEOUT`
 - `HEARTHOS_METRICS_REFRESH_INTERVAL`
 - `HEARTHOS_METRICS_DISK_PATHS` (comma-separated)
+- `HEARTHOS_AUTH_SESSION_TTL`
+- `HEARTHOS_AUTH_SECURE_COOKIES` (`true` or `false`)
+- `HEARTHOS_FILES_ALLOWED_ROOTS` (comma-separated)
+- `HEARTHOS_FILES_MAX_UPLOAD_BYTES`
 - `HEARTHOS_HOST_DATA_DIR` and `HEARTHOS_HOST_MEDIA_DIR` (Docker daemon host paths; set automatically by `make docker-up`)
 
-Duration values use Go syntax such as `5s` or `1m`. Log formats are `text` and `json`; log levels are the standard `slog` levels. Metrics disk paths default to `/`; add the SSD or media mount paths relevant to the host in `metrics.disk_paths`.
+Duration values use Go syntax such as `5s` or `1m`. Log formats are `text` and `json`; log levels are the standard `slog` levels. Metrics disk paths default to `/`; add the SSD or media mount paths relevant to the host in `metrics.disk_paths`. Authentication and file values provide initial defaults; changes saved through Settings persist in `data/settings.json` and take precedence on later starts. Allowed roots may be absolute paths or paths relative to the server working directory, and are canonicalized when saved.
 
 Both modes use the host's `./data` directory. Local test media belongs in `./testdata/media`. Both paths are excluded from Git.
 

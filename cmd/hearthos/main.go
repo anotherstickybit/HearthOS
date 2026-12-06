@@ -12,10 +12,13 @@ import (
 	"syscall"
 
 	"hearthos/internal/apps"
+	"hearthos/internal/auth"
 	"hearthos/internal/config"
 	"hearthos/internal/docker"
+	"hearthos/internal/files"
 	"hearthos/internal/metrics"
 	"hearthos/internal/server"
+	"hearthos/internal/settings"
 )
 
 func main() {
@@ -53,7 +56,34 @@ func run(ctx context.Context) error {
 	}
 	applicationService.SetHostPaths(os.Getenv("HEARTHOS_HOST_DATA_DIR"), os.Getenv("HEARTHOS_HOST_MEDIA_DIR"))
 
-	metricsService := metrics.NewService(metrics.NewSystemProvider(cfg.Metrics.DiskPaths), cfg.Metrics.RefreshInterval)
+	normalizedRoots, err := files.NormalizeRoots(cfg.Files.AllowedRoots)
+	if err != nil {
+		return fmt.Errorf("initialize file roots: %w", err)
+	}
+	rootPaths := make([]string, 0, len(normalizedRoots))
+	for _, root := range normalizedRoots {
+		rootPaths = append(rootPaths, root.Path)
+	}
+	settingsService, err := settings.New(cfg.DataDir, settings.Values{
+		AllowedRoots:    rootPaths,
+		RefreshInterval: cfg.Metrics.RefreshInterval,
+		QBittorrent:     settings.Integration{URL: "http://127.0.0.1:8081"},
+		Plex:            settings.Integration{URL: "http://127.0.0.1:32400"},
+	})
+	if err != nil {
+		return fmt.Errorf("initialize settings: %w", err)
+	}
+	currentSettings := settingsService.Get()
+	fileService, err := files.New(currentSettings.AllowedRoots, cfg.Files.MaxUploadBytes)
+	if err != nil {
+		return fmt.Errorf("initialize file manager: %w", err)
+	}
+	authService, err := auth.New(cfg.DataDir, cfg.Auth.SessionTTL, cfg.Auth.SecureCookies)
+	if err != nil {
+		return fmt.Errorf("initialize authentication: %w", err)
+	}
+
+	metricsService := metrics.NewService(metrics.NewSystemProvider(cfg.Metrics.DiskPaths), currentSettings.RefreshInterval)
 	metricsContext, stopMetrics := context.WithCancel(ctx)
 	metricsDone := make(chan struct{})
 	go func() {
@@ -69,6 +99,10 @@ func run(ctx context.Context) error {
 		Logger:       logger,
 		Metrics:      metricsService,
 		Applications: applicationService,
+		Auth:         authService,
+		Settings:     settingsService,
+		Files:        fileService,
+		SetupChecker: newSetupChecker(dockerClient, cfg.DataDir),
 		HealthChecker: server.HealthCheckerFunc(func(context.Context) error {
 			_, err := os.Stat(cfg.DataDir)
 			return err

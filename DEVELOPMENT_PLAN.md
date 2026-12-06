@@ -226,27 +226,29 @@ Verified with real ARM64 qBittorrent 5.1.4 and Plex 1.42.1 containers, including
 
 ### Authentication and setup
 
-- [ ] Add single-user setup with a bcrypt password hash; never ship a default password.
-- [ ] Add opaque server-side sessions, expiration, logout, cookie `HttpOnly`/`SameSite`, and `Secure` when HTTPS is enabled.
-- [ ] Protect all pages and APIs except the minimal setup/login/static routes and non-sensitive health endpoint.
-- [ ] Add CSRF protection to state-changing requests and basic login rate limiting.
-- [ ] Add first-run checks for Docker access, free space, and writable data directories.
-- [ ] Implement Settings for password changes, allowed file roots, integrations, and refresh intervals.
+- [x] Add single-user setup with a bcrypt password hash; never ship a default password.
+- [x] Add opaque server-side sessions, expiration, logout, cookie `HttpOnly`/`SameSite`, and `Secure` when HTTPS is enabled.
+- [x] Protect all pages and APIs except the minimal setup/login/static routes and non-sensitive health endpoint.
+- [x] Add CSRF protection to state-changing requests and basic login rate limiting.
+- [x] Add first-run checks for Docker access, free space, and writable data directories.
+- [x] Implement Settings for password changes, allowed file roots, integrations, and refresh intervals.
 
 ### File manager
 
-- [ ] Restrict every operation to configured roots.
-- [ ] Implement listing, navigation, sizes, folder creation, rename/move, delete, upload, and download.
-- [ ] Prevent traversal, absolute-path escapes, symlink escapes, unsafe destination overwrite, and cross-root moves unless explicitly supported.
-- [ ] Stream large downloads/uploads, enforce configurable upload limits, and use temporary files plus atomic completion where possible.
-- [ ] Connect the Files screen, breadcrumbs, folder tree, storage indicator, actions, and confirmations.
+- [x] Restrict every operation to configured roots.
+- [x] Implement listing, navigation, sizes, folder creation, rename/move, delete, upload, and download.
+- [x] Prevent traversal, absolute-path escapes, symlink escapes, unsafe destination overwrite, and cross-root moves unless explicitly supported.
+- [x] Stream large downloads/uploads, enforce configurable upload limits, and use temporary files plus atomic completion where possible.
+- [x] Connect the Files screen, breadcrumbs, folder tree, storage indicator, actions, and confirmations.
 
 ### Exit criteria
 
-- [ ] Direct unauthenticated API requests are rejected, expired sessions stop working, and CSRF checks reject invalid mutations.
-- [ ] Tests cover `../../` traversal and symlink escapes for every file operation.
-- [ ] A local disposable media tree can be managed, but files outside allowed roots remain inaccessible.
-- [ ] A fresh `./data/` directory launches the setup wizard and finishes without manual config edits.
+- [x] Direct unauthenticated API requests are rejected, expired sessions stop working, and CSRF checks reject invalid mutations.
+- [x] Tests cover `../../` traversal and symlink escapes for every file operation.
+- [x] A local disposable media tree can be managed, but files outside allowed roots remain inaccessible.
+- [x] A fresh `./data/` directory launches the setup wizard and finishes without manual config edits.
+
+Verified with race-enabled unit tests and Docker integration tests covering session expiry, CSRF, file workflows, upload limits, overwrite prevention, and traversal/symlink attacks against every file operation. Native and Docker browser acceptance passed setup, login/logout, password changes, redacted persistent settings, real upload/download and file mutations, both themes, and 390-pixel mobile layouts. Docker restart preserved credentials and settings; lint, authenticated smoke checks, and native/ARM64 builds pass.
 
 ## Stage 7 — Downloads, media automation, and Plex integration
 

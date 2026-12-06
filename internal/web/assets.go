@@ -13,6 +13,7 @@ var embeddedFiles embed.FS
 
 func Templates() (*template.Template, error) {
 	functions := template.FuncMap{
+		"sub": func(left, right int) int { return left - right },
 		"dict": func(values ...any) (map[string]any, error) {
 			if len(values)%2 != 0 {
 				return nil, fmt.Errorf("dict requires key-value pairs")

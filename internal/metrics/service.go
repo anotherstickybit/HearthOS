@@ -9,8 +9,9 @@ import (
 const subscriberBuffer = 4
 
 type Service struct {
-	provider Provider
-	interval time.Duration
+	provider        Provider
+	interval        time.Duration
+	intervalChanges chan struct{}
 
 	collectionMu sync.Mutex
 	mu           sync.RWMutex
@@ -22,9 +23,10 @@ type Service struct {
 
 func NewService(provider Provider, interval time.Duration) *Service {
 	return &Service{
-		provider:    provider,
-		interval:    interval,
-		subscribers: make(map[uint64]chan Snapshot),
+		provider:        provider,
+		interval:        interval,
+		intervalChanges: make(chan struct{}, 1),
+		subscribers:     make(map[uint64]chan Snapshot),
 	}
 }
 
@@ -32,16 +34,48 @@ func (service *Service) Run(ctx context.Context) {
 	defer service.closeSubscribers()
 	_, _ = service.refresh(ctx)
 
-	ticker := time.NewTicker(service.interval)
-	defer ticker.Stop()
+	timer := time.NewTimer(service.refreshInterval())
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-service.intervalChanges:
+			resetTimer(timer, service.refreshInterval())
+		case <-timer.C:
 			_, _ = service.refresh(ctx)
+			timer.Reset(service.refreshInterval())
 		}
 	}
+}
+
+func (service *Service) SetInterval(interval time.Duration) {
+	if interval <= 0 {
+		return
+	}
+	service.mu.Lock()
+	service.interval = interval
+	service.mu.Unlock()
+	select {
+	case service.intervalChanges <- struct{}{}:
+	default:
+	}
+}
+
+func (service *Service) refreshInterval() time.Duration {
+	service.mu.RLock()
+	defer service.mu.RUnlock()
+	return service.interval
+}
+
+func resetTimer(timer *time.Timer, interval time.Duration) {
+	if !timer.Stop() {
+		select {
+		case <-timer.C:
+		default:
+		}
+	}
+	timer.Reset(interval)
 }
 
 func (service *Service) Current(ctx context.Context) (Snapshot, error) {

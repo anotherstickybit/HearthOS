@@ -25,6 +25,8 @@ const (
 	defaultIdleTimeout       = 60 * time.Second
 	defaultShutdownTimeout   = 10 * time.Second
 	defaultMetricsInterval   = 2 * time.Second
+	defaultSessionTTL        = 12 * time.Hour
+	defaultUploadLimit       = int64(1 << 30)
 )
 
 type Config struct {
@@ -32,6 +34,8 @@ type Config struct {
 	DataDir string        `yaml:"data_dir"`
 	Log     LogConfig     `yaml:"log"`
 	Metrics MetricsConfig `yaml:"metrics"`
+	Auth    AuthConfig    `yaml:"auth"`
+	Files   FilesConfig   `yaml:"files"`
 }
 
 type ServerConfig struct {
@@ -51,6 +55,16 @@ type LogConfig struct {
 type MetricsConfig struct {
 	RefreshInterval time.Duration `yaml:"refresh_interval"`
 	DiskPaths       []string      `yaml:"disk_paths"`
+}
+
+type AuthConfig struct {
+	SessionTTL    time.Duration `yaml:"session_ttl"`
+	SecureCookies bool          `yaml:"secure_cookies"`
+}
+
+type FilesConfig struct {
+	AllowedRoots   []string `yaml:"allowed_roots"`
+	MaxUploadBytes int64    `yaml:"max_upload_bytes"`
 }
 
 func Load() (Config, error) {
@@ -81,6 +95,13 @@ func defaultConfig() Config {
 		Metrics: MetricsConfig{
 			RefreshInterval: defaultMetricsInterval,
 			DiskPaths:       []string{"/"},
+		},
+		Auth: AuthConfig{
+			SessionTTL: defaultSessionTTL,
+		},
+		Files: FilesConfig{
+			AllowedRoots:   []string{"./testdata/media"},
+			MaxUploadBytes: defaultUploadLimit,
 		},
 	}
 }
@@ -144,6 +165,7 @@ func applyEnvironment(cfg Config, lookupEnv func(string) (string, bool)) (Config
 		{name: "HEARTHOS_IDLE_TIMEOUT", target: &cfg.Server.IdleTimeout},
 		{name: "HEARTHOS_SHUTDOWN_TIMEOUT", target: &cfg.Server.ShutdownTimeout},
 		{name: "HEARTHOS_METRICS_REFRESH_INTERVAL", target: &cfg.Metrics.RefreshInterval},
+		{name: "HEARTHOS_AUTH_SESSION_TTL", target: &cfg.Auth.SessionTTL},
 	}
 	for _, override := range durationOverrides {
 		if value, ok := lookupEnv(override.name); ok {
@@ -155,12 +177,24 @@ func applyEnvironment(cfg Config, lookupEnv func(string) (string, bool)) (Config
 		}
 	}
 	if value, ok := lookupEnv("HEARTHOS_METRICS_DISK_PATHS"); ok {
-		cfg.Metrics.DiskPaths = nil
-		for path := range strings.SplitSeq(value, ",") {
-			if path = strings.TrimSpace(path); path != "" {
-				cfg.Metrics.DiskPaths = append(cfg.Metrics.DiskPaths, path)
-			}
+		cfg.Metrics.DiskPaths = splitList(value)
+	}
+	if value, ok := lookupEnv("HEARTHOS_FILES_ALLOWED_ROOTS"); ok {
+		cfg.Files.AllowedRoots = splitList(value)
+	}
+	if value, ok := lookupEnv("HEARTHOS_AUTH_SECURE_COOKIES"); ok {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid HEARTHOS_AUTH_SECURE_COOKIES value %q: %w", value, err)
 		}
+		cfg.Auth.SecureCookies = parsed
+	}
+	if value, ok := lookupEnv("HEARTHOS_FILES_MAX_UPLOAD_BYTES"); ok {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid HEARTHOS_FILES_MAX_UPLOAD_BYTES value %q: %w", value, err)
+		}
+		cfg.Files.MaxUploadBytes = parsed
 	}
 
 	if err := validate(cfg); err != nil {
@@ -208,6 +242,20 @@ func validate(cfg Config) error {
 			return fmt.Errorf("metrics.disk_paths must not contain empty paths")
 		}
 	}
+	if cfg.Auth.SessionTTL <= 0 {
+		return fmt.Errorf("auth.session_ttl must be greater than zero")
+	}
+	if cfg.Files.MaxUploadBytes <= 0 {
+		return fmt.Errorf("files.max_upload_bytes must be greater than zero")
+	}
+	if len(cfg.Files.AllowedRoots) == 0 {
+		return fmt.Errorf("files.allowed_roots must contain at least one path")
+	}
+	for _, path := range cfg.Files.AllowedRoots {
+		if strings.TrimSpace(path) == "" {
+			return fmt.Errorf("files.allowed_roots must not contain empty paths")
+		}
+	}
 
 	if _, err := cfg.Log.SlogLevel(); err != nil {
 		return err
@@ -216,6 +264,16 @@ func validate(cfg Config) error {
 		return fmt.Errorf("log.format must be either text or json")
 	}
 	return nil
+}
+
+func splitList(value string) []string {
+	var values []string
+	for item := range strings.SplitSeq(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			values = append(values, item)
+		}
+	}
+	return values
 }
 
 func (cfg LogConfig) SlogLevel() (slog.Level, error) {

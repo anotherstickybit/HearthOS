@@ -13,9 +13,12 @@ import (
 	"time"
 
 	"hearthos/internal/apps"
+	"hearthos/internal/auth"
 	"hearthos/internal/docker"
 	"hearthos/internal/domain"
+	"hearthos/internal/files"
 	"hearthos/internal/metrics"
+	"hearthos/internal/settings"
 	"hearthos/internal/web"
 
 	"github.com/go-chi/chi/v5"
@@ -37,6 +40,10 @@ type Options struct {
 	HealthChecker HealthChecker
 	Metrics       *metrics.Service
 	Applications  *apps.Service
+	Auth          *auth.Service
+	Settings      *settings.Service
+	Files         *files.Service
+	SetupChecker  SetupChecker
 }
 
 type handler struct {
@@ -44,6 +51,10 @@ type handler struct {
 	healthChecker HealthChecker
 	metrics       *metrics.Service
 	applications  *apps.Service
+	auth          *auth.Service
+	settings      *settings.Service
+	files         *files.Service
+	setupChecker  SetupChecker
 	templates     *template.Template
 }
 
@@ -60,6 +71,9 @@ func NewHandler(options Options) (http.Handler, error) {
 	if options.Applications == nil {
 		options.Applications = apps.NewService(docker.NewFakeClient())
 	}
+	if options.SetupChecker == nil {
+		options.SetupChecker = SetupCheckerFunc(func(context.Context) []SetupCheck { return nil })
+	}
 
 	templates, err := web.Templates()
 	if err != nil {
@@ -75,6 +89,10 @@ func NewHandler(options Options) (http.Handler, error) {
 		healthChecker: options.HealthChecker,
 		metrics:       options.Metrics,
 		applications:  options.Applications,
+		auth:          options.Auth,
+		settings:      options.Settings,
+		files:         options.Files,
+		setupChecker:  options.SetupChecker,
 		templates:     templates,
 	}
 	router := chi.NewRouter()
@@ -82,6 +100,8 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Use(requestIDHeader)
 	router.Use(requestLogging(options.Logger))
 	router.Use(recovery(options.Logger))
+	router.Use(h.authentication)
+	router.Use(h.csrfProtection)
 
 	for _, path := range []string{"/", "/dashboard", "/applications", "/downloads", "/files", "/settings"} {
 		router.Get(path, h.handlePage)
@@ -102,6 +122,27 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Post("/api/v1/installations/{slug}", h.handleInstall)
 	router.Post("/api/v1/installations/{slug}/uninstall", h.handleUninstall)
 	router.Post("/api/v1/installations/{slug}/data/delete", h.handleDeleteApplicationData)
+	if h.auth != nil {
+		router.Get("/setup", h.handleSetupPage)
+		router.Post("/setup", h.handleSetup)
+		router.Get("/login", h.handleLoginPage)
+		router.Post("/login", h.handleLogin)
+		router.Post("/logout", h.handleLogout)
+	}
+	if h.settings != nil {
+		router.Get("/api/v1/settings", h.handleSettingsAPI)
+		router.Post("/api/v1/settings/general", h.handleGeneralSettings)
+		router.Post("/api/v1/settings/integrations", h.handleIntegrationSettings)
+		router.Post("/api/v1/settings/password", h.handlePasswordChange)
+	}
+	if h.files != nil {
+		router.Get("/api/v1/files", h.handleFilesAPI)
+		router.Post("/api/v1/files/directories", h.handleCreateDirectory)
+		router.Post("/api/v1/files/move", h.handleMoveFile)
+		router.Delete("/api/v1/files", h.handleDeleteFile)
+		router.Post("/api/v1/files/upload", h.handleUploadFile)
+		router.Get("/api/v1/files/download", h.handleDownloadFile)
+	}
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, domain.ErrNotFound)
 	})
@@ -126,9 +167,17 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := newPageData(r.URL.Path, snapshot, metricsErr)
-	if r.URL.Path == "/applications" {
+	switch r.URL.Path {
+	case "/applications":
 		data = h.applicationsPageData(r)
+	case "/files":
+		data = h.filesPageData(r)
+	case "/settings":
+		if h.settings != nil {
+			data = h.settingsPageData(r)
+		}
 	}
+	data.CSRFToken = currentCSRFToken(r)
 	var contents bytes.Buffer
 	if err := h.templates.ExecuteTemplate(&contents, templateName, data); err != nil {
 		h.logger.Error("render page", "request_id", middleware.GetReqID(r.Context()), "template", templateName, "error", err)

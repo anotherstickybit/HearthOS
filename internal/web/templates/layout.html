@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark light">
+    <meta name="csrf-token" content="{{.CSRFToken}}">
     <title id="page-title">{{.Title}} — HearthOS</title>
     <script>
         try {
@@ -51,6 +52,7 @@
                         </button>
                     </div>
                     <div class="avatar" aria-label="Пользователь: владелец">М</div>
+                    <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="icon-button" type="submit" aria-label="Выйти" title="Выйти">{{template "icon" "logout"}}</button></form>
                 </div>
             </header>
             <div class="loading-bar htmx-indicator" role="status" aria-label="Загрузка"><span></span></div>

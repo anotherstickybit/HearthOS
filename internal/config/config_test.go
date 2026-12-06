@@ -29,6 +29,12 @@ func TestLoadUsesDefaultsWhenOptionalFileIsMissing(t *testing.T) {
 	if len(cfg.Metrics.DiskPaths) != 1 || cfg.Metrics.DiskPaths[0] != "/" {
 		t.Fatalf("metrics disk paths = %v", cfg.Metrics.DiskPaths)
 	}
+	if cfg.Auth.SessionTTL != 12*time.Hour || cfg.Auth.SecureCookies {
+		t.Fatalf("auth defaults = %+v", cfg.Auth)
+	}
+	if len(cfg.Files.AllowedRoots) != 1 || cfg.Files.AllowedRoots[0] != "./testdata/media" || cfg.Files.MaxUploadBytes != 1<<30 {
+		t.Fatalf("file defaults = %+v", cfg.Files)
+	}
 }
 
 func TestLoadReadsYAMLAndAppliesEnvironmentPrecedence(t *testing.T) {
@@ -52,6 +58,10 @@ log:
 		"HEARTHOS_METRICS_REFRESH_INTERVAL": "7s",
 		"HEARTHOS_METRICS_DISK_PATHS":       "/env, /env-media",
 		"HEARTHOS_LOG_FORMAT":               "json",
+		"HEARTHOS_AUTH_SESSION_TTL":         "2h",
+		"HEARTHOS_AUTH_SECURE_COOKIES":      "true",
+		"HEARTHOS_FILES_ALLOWED_ROOTS":      "/media, /downloads",
+		"HEARTHOS_FILES_MAX_UPLOAD_BYTES":   "2048",
 	}
 	cfg, err := load(path, true, mapEnvironment(environment))
 	if err != nil {
@@ -77,6 +87,12 @@ log:
 	}
 	if len(cfg.Metrics.DiskPaths) != 2 || cfg.Metrics.DiskPaths[0] != "/env" || cfg.Metrics.DiskPaths[1] != "/env-media" {
 		t.Errorf("metrics disk paths = %v", cfg.Metrics.DiskPaths)
+	}
+	if cfg.Auth.SessionTTL != 2*time.Hour || !cfg.Auth.SecureCookies {
+		t.Errorf("auth config = %+v", cfg.Auth)
+	}
+	if len(cfg.Files.AllowedRoots) != 2 || cfg.Files.AllowedRoots[1] != "/downloads" || cfg.Files.MaxUploadBytes != 2048 {
+		t.Errorf("file config = %+v", cfg.Files)
 	}
 }
 
@@ -120,6 +136,9 @@ func TestLoadRejectsInvalidConfiguration(t *testing.T) {
 		{name: "blank metrics disk path", contents: "metrics:\n  disk_paths: [\"/\", \" \"]\n", want: "metrics.disk_paths must not contain empty paths"},
 		{name: "invalid log level", contents: "log:\n  level: verbose\n", want: "invalid log.level"},
 		{name: "invalid log format", contents: "log:\n  format: xml\n", want: "log.format"},
+		{name: "zero session TTL", contents: "auth:\n  session_ttl: \"0s\"\n", want: "auth.session_ttl"},
+		{name: "zero upload limit", contents: "files:\n  max_upload_bytes: 0\n", want: "files.max_upload_bytes"},
+		{name: "empty file roots", contents: "files:\n  allowed_roots: []\n", want: "files.allowed_roots"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

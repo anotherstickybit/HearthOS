@@ -15,7 +15,7 @@
             {{if eq .State "installing"}}<div class="install-progress" role="status"><span class="spinner"></span><span>Устанавливаем {{.Name}}. Не закрывайте HearthOS.</span></div>{{end}}
             {{if and $.SetupError (eq $.SetupSlug .Slug)}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Операция не выполнена" "Description" $.SetupError}}{{end}}
             {{if .CanInstall}}
-            <form hx-post="/api/v1/installations/{{.Slug}}" hx-target="#page-content" hx-swap="innerHTML" hx-indicator="#install-request-{{.Slug}}" hx-disabled-elt="button">
+            <form method="post" action="/api/v1/installations/{{.Slug}}" hx-post="/api/v1/installations/{{.Slug}}" hx-target="#page-content" hx-swap="innerHTML" hx-indicator="#install-request-{{.Slug}}" hx-disabled-elt="button">
                 {{if eq .Slug "qbittorrent"}}
                 <div class="form-grid">
                     <label class="field"><span>Веб-порт</span><input name="web_port" type="number" min="1" max="65535" value="{{.Params.WebPort}}" required><small>Интерфейс qBittorrent</small></label>
@@ -45,7 +45,7 @@
             <div class="form-actions"><button class="button button--danger" type="button" hx-post="/api/v1/installations/{{.Slug}}/uninstall" hx-target="#page-content" hx-confirm="Удалить контейнеры {{.Name}}? Конфигурация, загрузки и медиафайлы останутся на диске.">Удалить приложение, сохранить данные</button></div>
             {{end}}
             {{if .CanDeleteData}}
-            <form class="delete-data-form" hx-post="/api/v1/installations/{{.Slug}}/data/delete" hx-target="#page-content" hx-confirm="Безвозвратно удалить выбранные каталоги {{.Name}}? Это действие нельзя отменить.">
+            <form class="delete-data-form" method="post" action="/api/v1/installations/{{.Slug}}/data/delete" hx-post="/api/v1/installations/{{.Slug}}/data/delete" hx-target="#page-content" hx-confirm="Безвозвратно удалить выбранные каталоги {{.Name}}? Это действие нельзя отменить.">
                 <strong>Отдельное удаление данных</strong><p>Приложение уже удалено. Выберите, что нужно стереть безвозвратно.</p>
                 <label class="check-field"><input type="checkbox" name="config" value="true"><span>Конфигурация и сохранённые параметры</span></label>
                 <label class="check-field"><input type="checkbox" name="app_data" value="true"><span>{{if eq .Slug "qbittorrent"}}Загруженные файлы{{else}}Медиатека{{end}}</span></label>

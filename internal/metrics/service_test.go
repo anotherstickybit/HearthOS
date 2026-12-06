@@ -112,6 +112,40 @@ func TestServiceBoundsSlowSubscriberAndKeepsLatestSnapshot(t *testing.T) {
 	}
 }
 
+func TestServiceSetIntervalUpdatesRunningCollector(t *testing.T) {
+	provider := NewFakeProvider(Snapshot{CPU: CPUStat{Available: true, UsagePercent: 1}}, Snapshot{CPU: CPUStat{Available: true, UsagePercent: 2}})
+	service := NewService(provider, time.Hour)
+	updates, cancelSubscription := service.Subscribe()
+	defer cancelSubscription()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		service.Run(ctx)
+		close(done)
+	}()
+	select {
+	case <-updates:
+	case <-time.After(time.Second):
+		t.Fatal("initial update was not published")
+	}
+	service.SetInterval(5 * time.Millisecond)
+	select {
+	case snapshot := <-updates:
+		if snapshot.CPU.UsagePercent != 2 {
+			t.Fatalf("updated CPU = %f, want 2", snapshot.CPU.UsagePercent)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("new refresh interval was not applied")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("service did not stop")
+	}
+}
+
 func TestServiceRunRefreshesAndClosesSubscribersOnCancellation(t *testing.T) {
 	provider := NewFakeProvider(Snapshot{CPU: CPUStat{UsagePercent: 1}}, Snapshot{CPU: CPUStat{UsagePercent: 2}})
 	service := NewService(provider, 5*time.Millisecond)

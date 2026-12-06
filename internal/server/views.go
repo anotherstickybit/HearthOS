@@ -3,12 +3,16 @@ package server
 import (
 	"fmt"
 	"math"
+	"net/url"
+	"path"
 	"strings"
 	"time"
 
 	"hearthos/internal/apps"
 	"hearthos/internal/docker"
+	"hearthos/internal/files"
 	"hearthos/internal/metrics"
+	"hearthos/internal/settings"
 )
 
 type pageData struct {
@@ -30,6 +34,19 @@ type pageData struct {
 	SetupError           string
 	Downloads            []downloadView
 	Files                []fileView
+	FileRoots            []fileRootView
+	Breadcrumbs          []breadcrumbView
+	CurrentRoot          string
+	CurrentPath          string
+	DirectoryURL         string
+	UploadURL            string
+	Storage              storageView
+	UploadLimitText      string
+	FilesError           string
+	CSRFToken            string
+	Settings             settings.PublicValues
+	RootsText            string
+	SettingsError        string
 }
 
 type metricView struct {
@@ -103,11 +120,39 @@ type downloadView struct {
 }
 
 type fileView struct {
-	Name     string
-	Kind     string
-	Icon     string
-	Size     string
-	Modified string
+	Name        string
+	Kind        string
+	Icon        string
+	Size        string
+	Modified    string
+	Path        string
+	Directory   bool
+	Symlink     bool
+	BrowseURL   string
+	DownloadURL string
+	MoveURL     string
+	DeleteURL   string
+}
+
+type fileRootView struct {
+	Name      string
+	Path      string
+	Active    bool
+	URL       string
+	Directory []fileView
+}
+
+type breadcrumbView struct {
+	Name string
+	URL  string
+}
+
+type storageView struct {
+	RootPath string
+	Used     string
+	Total    string
+	Free     string
+	Percent  int
 }
 
 func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageData {
@@ -118,13 +163,7 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 			{Name: "Nature.Archive.S01.1080p", Status: "Загружается", Tone: "accent", Size: "6,2 ГБ", Percent: 34, Speed: "3,2 МБ/с", ETA: "32 мин"},
 			{Name: "Documentary.2025.1080p", Status: "Ошибка", Tone: "danger", Size: "3,1 ГБ", Percent: 12, Speed: "—", ETA: "—", Error: "Недостаточно места на диске. Освободите 2,8 ГБ и возобновите загрузку."},
 		},
-		Files: []fileView{
-			{Name: "Фильмы", Kind: "Папка", Icon: "folder", Size: "842 ГБ", Modified: "Сегодня, 16:42"},
-			{Name: "Сериалы", Kind: "Папка", Icon: "folder", Size: "318 ГБ", Modified: "Вчера, 21:08"},
-			{Name: "Документальные", Kind: "Папка", Icon: "folder", Size: "46 ГБ", Modified: "28 нояб., 12:30"},
-			{Name: "The.Sentinel.2026.2160p.mkv", Kind: "Видео", Icon: "film", Size: "18,4 ГБ", Modified: "Сегодня, 17:04"},
-			{Name: "readme.txt", Kind: "Текст", Icon: "file", Size: "2 КБ", Modified: "27 нояб., 09:15"},
-		},
+		Files: []fileView{},
 	}
 
 	switch path {
@@ -141,12 +180,10 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 		data.Title = "Файлы"
 		data.Description = "Файлы медиатеки в разрешённых каталогах."
 		data.ContentTemplate = "files"
-		data.DemoData = true
 	case "/settings":
 		data.Title = "Настройки"
 		data.Description = "Параметры HearthOS, интеграции и безопасность."
 		data.ContentTemplate = "settings"
-		data.DemoData = true
 	default:
 		data.Title = "Панель управления"
 		data.Description = "Обзор домашнего сервера и медиатеки."
@@ -160,6 +197,105 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 		data.Downloads = nil
 	}
 	return data
+}
+
+func newFileViews(listing files.Listing) []fileView {
+	views := make([]fileView, 0, len(listing.Entries))
+	for _, entry := range listing.Entries {
+		kind := "Файл"
+		icon := "file"
+		if entry.Directory {
+			kind = "Папка"
+			icon = "folder"
+		} else if entry.Symlink {
+			kind = "Символическая ссылка · доступ запрещён"
+		} else {
+			switch strings.ToLower(path.Ext(entry.Name)) {
+			case ".mkv", ".mp4", ".avi", ".mov", ".webm":
+				kind = "Видео"
+				icon = "film"
+			case ".txt", ".md", ".log":
+				kind = "Текст"
+			}
+		}
+		size := "—"
+		if !entry.Directory && entry.Size >= 0 {
+			size = formatBytes(uint64(entry.Size))
+		}
+		views = append(views, fileView{
+			Name:        entry.Name,
+			Kind:        kind,
+			Icon:        icon,
+			Size:        size,
+			Modified:    entry.ModifiedAt.Local().Format("02.01.2006, 15:04"),
+			Path:        entry.Path,
+			Directory:   entry.Directory,
+			Symlink:     entry.Symlink,
+			BrowseURL:   filePageURL(listing.Root.Name, entry.Path),
+			DownloadURL: fileAPIURL("/api/v1/files/download", listing.Root.Name, entry.Path),
+			MoveURL:     fileAPIURL("/api/v1/files/move", listing.Root.Name, entry.Path),
+			DeleteURL:   fileAPIURL("/api/v1/files", listing.Root.Name, entry.Path),
+		})
+	}
+	return views
+}
+
+func newFileRootViews(service *files.Service, selected string) []fileRootView {
+	roots := service.Roots()
+	views := make([]fileRootView, 0, len(roots))
+	for _, root := range roots {
+		view := fileRootView{
+			Name:   root.Name,
+			Path:   root.Path,
+			Active: root.Name == selected,
+			URL:    filePageURL(root.Name, ""),
+		}
+		if listing, err := service.List(root.Name, ""); err == nil {
+			for _, entry := range listing.Entries {
+				if entry.Directory {
+					view.Directory = append(view.Directory, fileView{
+						Name:      entry.Name,
+						Path:      entry.Path,
+						Directory: true,
+						Icon:      "folder",
+						BrowseURL: filePageURL(root.Name, entry.Path),
+					})
+				}
+			}
+		}
+		views = append(views, view)
+	}
+	return views
+}
+
+func newBreadcrumbs(root, currentPath string) []breadcrumbView {
+	items := []breadcrumbView{{Name: root, URL: filePageURL(root, "")}}
+	var current string
+	for component := range strings.SplitSeq(currentPath, "/") {
+		if component == "" {
+			continue
+		}
+		if current == "" {
+			current = component
+		} else {
+			current = path.Join(current, component)
+		}
+		items = append(items, breadcrumbView{Name: component, URL: filePageURL(root, current)})
+	}
+	return items
+}
+
+func filePageURL(root, currentPath string) string {
+	return fileAPIURL("/files", root, currentPath)
+}
+
+func fileAPIURL(endpoint, root, currentPath string) string {
+	query := url.Values{}
+	query.Set("root", root)
+	if currentPath != "" {
+		query.Set("path", currentPath)
+	}
+	return endpoint + "?" + query.Encode()
 }
 
 func newInstallationViews(service *apps.Service, setupSlug string) []installationView {
