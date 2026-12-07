@@ -14,6 +14,7 @@ import (
 
 	"hearthos/internal/apps"
 	"hearthos/internal/auth"
+	"hearthos/internal/backup"
 	"hearthos/internal/docker"
 	"hearthos/internal/domain"
 	"hearthos/internal/files"
@@ -45,6 +46,7 @@ type Options struct {
 	Settings      *settings.Service
 	Files         *files.Service
 	Media         *media.Service
+	Backups       *backup.Service
 	SetupChecker  SetupChecker
 }
 
@@ -57,6 +59,7 @@ type handler struct {
 	settings      *settings.Service
 	files         *files.Service
 	media         *media.Service
+	backups       *backup.Service
 	setupChecker  SetupChecker
 	templates     *template.Template
 }
@@ -96,12 +99,15 @@ func NewHandler(options Options) (http.Handler, error) {
 		settings:      options.Settings,
 		files:         options.Files,
 		media:         options.Media,
+		backups:       options.Backups,
 		setupChecker:  options.SetupChecker,
 		templates:     templates,
 	}
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
 	router.Use(requestIDHeader)
+	router.Use(securityHeaders)
+	router.Use(requestLimits)
 	router.Use(requestLogging(options.Logger))
 	router.Use(recovery(options.Logger))
 	router.Use(h.authentication)
@@ -124,6 +130,7 @@ func NewHandler(options Options) (http.Handler, error) {
 	router.Post("/api/v1/applications/{id}/actions/{action}", h.handleApplicationAction)
 	router.Get("/api/v1/installations/{slug}", h.handleInstallation)
 	router.Post("/api/v1/installations/{slug}", h.handleInstall)
+	router.Post("/api/v1/installations/{slug}/update", h.handleUpdateInstallation)
 	router.Post("/api/v1/installations/{slug}/uninstall", h.handleUninstall)
 	router.Post("/api/v1/installations/{slug}/data/delete", h.handleDeleteApplicationData)
 	if h.auth != nil {
@@ -147,6 +154,12 @@ func NewHandler(options Options) (http.Handler, error) {
 		router.Delete("/api/v1/files", h.handleDeleteFile)
 		router.Post("/api/v1/files/upload", h.handleUploadFile)
 		router.Get("/api/v1/files/download", h.handleDownloadFile)
+	}
+	if h.backups != nil {
+		router.Get("/api/v1/backups", h.handleBackups)
+		router.Post("/api/v1/backups", h.handleCreateBackup)
+		router.Get("/api/v1/backups/{id}/download", h.handleDownloadBackup)
+		router.Post("/api/v1/backups/{id}/restore", h.handleRestoreBackup)
 	}
 	if h.media != nil {
 		router.Get("/api/v1/downloads", h.handleDownloads)

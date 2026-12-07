@@ -34,6 +34,7 @@ type InstallationState string
 const (
 	StateNotInstalled InstallationState = "not_installed"
 	StateInstalling   InstallationState = "installing"
+	StateUpdating     InstallationState = "updating"
 	StateInstalled    InstallationState = "installed"
 	StateFailed       InstallationState = "failed"
 )

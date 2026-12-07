@@ -56,6 +56,8 @@ type pageData struct {
 	Settings             settings.PublicValues
 	RootsText            string
 	SettingsError        string
+	Backups              []backupView
+	BackupsError         bool
 }
 
 type metricView struct {
@@ -105,8 +107,20 @@ type installationView struct {
 	Params        apps.InstallParams
 	Expanded      bool
 	CanInstall    bool
+	CanUpdate     bool
 	CanUninstall  bool
 	CanDeleteData bool
+	CurrentImage  string
+	TargetImage   string
+}
+
+type backupView struct {
+	ID          string
+	Created     string
+	Size        string
+	Files       int
+	DownloadURL string
+	RestoreURL  string
 }
 
 type applicationSummaryView struct {
@@ -483,10 +497,13 @@ func newInstallationViews(service *apps.Service, setupSlug string) []installatio
 			Tone:          tone,
 			Message:       item.Message,
 			Params:        params,
-			Expanded:      setupSlug == slug || item.State == apps.StateFailed || item.State == apps.StateInstalling,
+			Expanded:      setupSlug == slug || item.State == apps.StateFailed || item.State == apps.StateInstalling || item.State == apps.StateUpdating,
 			CanInstall:    item.State == apps.StateNotInstalled || item.State == apps.StateFailed,
+			CanUpdate:     item.State == apps.StateInstalled,
 			CanUninstall:  item.State == apps.StateInstalled || item.State == apps.StateFailed,
 			CanDeleteData: item.State == apps.StateNotInstalled && item.Project != "",
+			CurrentImage:  item.Image,
+			TargetImage:   definition.Image,
 		})
 	}
 	return views
@@ -496,10 +513,12 @@ func installationStatus(state apps.InstallationState) (string, string) {
 	switch state {
 	case apps.StateInstalling:
 		return "Установка", "accent"
+	case apps.StateUpdating:
+		return "Обновление", "accent"
 	case apps.StateInstalled:
 		return "Установлено", "success"
 	case apps.StateFailed:
-		return "Ошибка установки", "danger"
+		return "Ошибка установки или отката", "danger"
 	default:
 		return "Не установлено", "neutral"
 	}

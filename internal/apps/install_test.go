@@ -17,21 +17,28 @@ import (
 )
 
 type fakeCompose struct {
-	mu       sync.Mutex
-	calls    []string
-	upErr    error
-	downErr  error
-	client   *docker.FakeClient
-	upState  string
-	noCreate bool
+	mu             sync.Mutex
+	calls          []string
+	upErr          error
+	upErrors       map[int]error
+	downErr        error
+	client         *docker.FakeClient
+	upState        string
+	upHealth       string
+	unhealthyImage string
+	noCreate       bool
 }
 
 func (compose *fakeCompose) Up(_ context.Context, project, file string) error {
 	compose.mu.Lock()
 	compose.calls = append(compose.calls, "up "+project+" "+file)
+	call := len(compose.calls)
 	compose.mu.Unlock()
 	if compose.upErr != nil {
 		return compose.upErr
+	}
+	if err := compose.upErrors[call]; err != nil {
+		return err
 	}
 	if compose.noCreate {
 		return nil
@@ -41,13 +48,29 @@ func (compose *fakeCompose) Up(_ context.Context, project, file string) error {
 	if state == "" {
 		state = "running"
 	}
+	image := definitions[slug].Image
+	contents, err := os.ReadFile(file)
+	if err == nil {
+		for line := range strings.SplitSeq(string(contents), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "image:") {
+				image = strings.TrimSpace(strings.TrimPrefix(line, "image:"))
+				break
+			}
+		}
+	}
+	health := compose.upHealth
+	if compose.unhealthyImage != "" && image == compose.unhealthyImage {
+		health = "unhealthy"
+	}
 	compose.client.PutContainer(docker.Container{
 		ID:      slug + "-id",
 		Name:    project,
 		Slug:    slug,
 		Project: project,
 		State:   state,
-		Image:   definitions[slug].Image,
+		Health:  health,
+		Image:   image,
 	})
 	return nil
 }

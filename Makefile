@@ -73,7 +73,7 @@ smoke:
 			--data-urlencode "password=$$HEARTHOS_SMOKE_PASSWORD" \
 			http://127.0.0.1:8080/login; \
 	fi; \
-	for path in /api/metrics /api/v1/applications /api/v1/files /api/v1/settings; do \
+	for path in /api/metrics /api/v1/applications /api/v1/files /api/v1/settings /api/v1/backups; do \
 		curl --fail --silent --show-error --cookie-jar "$$cookies" --cookie "$$cookies" --output /dev/null "http://127.0.0.1:8080$$path"; \
 	done; \
 	for path in / /dashboard /applications /downloads /files /settings; do \

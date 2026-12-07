@@ -26,15 +26,17 @@ const (
 )
 
 type Service struct {
-	client         docker.Client
-	compose        Compose
-	dataDir        string
-	hostDataDir    string
-	hostMediaDir   string
-	architecture   string
-	operationMu    sync.Mutex
-	installationMu sync.RWMutex
-	installations  map[string]Installation
+	client              docker.Client
+	compose             Compose
+	dataDir             string
+	hostDataDir         string
+	hostMediaDir        string
+	architecture        string
+	updateHealthTimeout time.Duration
+	updatePollInterval  time.Duration
+	operationMu         sync.Mutex
+	installationMu      sync.RWMutex
+	installations       map[string]Installation
 }
 
 func NewService(client docker.Client) *Service {
@@ -80,6 +82,9 @@ func NewServiceWithCompose(client docker.Client, dataDir string, compose Compose
 			if err := service.saveInstallation(item); err != nil {
 				return nil, fmt.Errorf("recover %s installation: %w", slug, err)
 			}
+		}
+		if item.State == StateUpdating {
+			item = service.recoverInterruptedUpdate(item)
 		}
 	}
 	return service, nil

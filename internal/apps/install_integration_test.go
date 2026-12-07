@@ -88,6 +88,33 @@ func TestBuiltInApplicationInstallation(t *testing.T) {
 			}
 			service = restarted
 
+			targetImage := "lscr.io/linuxserver/qbittorrent:5.1.2"
+			if slug == PlexSlug {
+				targetImage = "lscr.io/linuxserver/plex:1.42.2"
+			}
+			updated, err := service.Update(ctx, slug, targetImage)
+			if err != nil {
+				t.Fatalf("update %s: %v", slug, err)
+			}
+			if updated.Image != targetImage {
+				t.Fatalf("updated image = %q, want %q", updated.Image, targetImage)
+			}
+			assertApplicationWebInterface(t, params.WebPort)
+
+			compose.failNextUp = true
+			if _, err := service.Update(ctx, slug, definition.Image); err == nil {
+				t.Fatal("injected update failure unexpectedly succeeded")
+			}
+			rolledBack, err := service.Installation(slug)
+			if err != nil || rolledBack.State != StateInstalled || rolledBack.Image != targetImage {
+				t.Fatalf("rollback state = %+v, err = %v", rolledBack, err)
+			}
+			container, err = service.Details(ctx, definition.ContainerName)
+			if err != nil || container.Image != targetImage || container.State != "running" {
+				t.Fatalf("rollback container = %+v, err = %v", container, err)
+			}
+			assertApplicationWebInterface(t, params.WebPort)
+
 			dataPath := params.DownloadPath
 			if slug == PlexSlug {
 				dataPath = params.MediaPath
@@ -113,10 +140,15 @@ func TestBuiltInApplicationInstallation(t *testing.T) {
 }
 
 type integrationCompose struct {
-	label string
+	label      string
+	failNextUp bool
 }
 
 func (compose *integrationCompose) Up(ctx context.Context, project, file string) error {
+	if compose.failNextUp {
+		compose.failNextUp = false
+		return errors.New("injected recreate failure")
+	}
 	contents, err := os.ReadFile(file)
 	if err != nil {
 		return err

@@ -42,7 +42,7 @@ document.addEventListener('alpine:init', () => {
             const request = this.request;
             this.close();
             if (request?.url) {
-                htmx.ajax('POST', request.url, { target: '#page-content', swap: 'innerHTML' });
+                htmx.ajax('POST', request.url, { target: '#page-content', swap: 'innerHTML', values: request.body || {} });
                 return;
             }
             window.dispatchEvent(new CustomEvent('toast', { detail: { message, tone: 'success' } }));

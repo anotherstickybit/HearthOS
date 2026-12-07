@@ -50,6 +50,12 @@ State-changing requests require the session's CSRF token. Browser forms submit i
 
 Settings are persisted in `data/settings.json` with owner-only permissions. General settings control allowed file roots and the metrics refresh interval. The qBittorrent URL/username/password and Plex URL/token are stored for their integrations; public API responses and rendered forms expose only whether a secret is already set. Leaving a secret field empty preserves its stored value. `GET /api/v1/settings` returns the redacted view, while `POST /api/v1/settings/general`, `/integrations`, and `/password` apply changes.
 
+## Backup and restore
+
+The Settings backup tab creates versioned gzip/tar archives under `data/backups/`. Each archive has a format-versioned manifest and a SHA-256 checksum for every file. Backups include authentication/settings/import state, installation metadata, Compose files, and qBittorrent/Plex configuration; downloads, media files, and transcode data are excluded.
+
+Use `GET /api/v1/backups` to list archives, `POST /api/v1/backups` to create one, and `GET /api/v1/backups/{id}/download` to download it. `POST /api/v1/backups/{id}/restore` requires the backup ID as confirmation. Restore validates the complete archive before changing files, stops if either managed application is running, and requires a HearthOS restart afterward. Restoring into a fresh data directory relocates application configuration and Compose paths into that directory.
+
 ## Downloads, media import, and Plex
 
 The Downloads screen uses the authenticated qBittorrent Web API. It supports magnet links, `.torrent` files up to 16 MiB, queue progress and ETA, pause/resume, global transfer speeds and limits, and removal. The queue refreshes every five seconds without interrupting focused forms or open confirmations. Removing a torrent preserves its files by default; deleting data additionally requires the torrent hash as a separate confirmation. Public errors identify authentication and connection failures without exposing credentials.
@@ -91,7 +97,9 @@ qBittorrent setup configures its web and torrent ports, download directory, PUID
 
 HearthOS writes `compose.yaml` and `installation.json` only under `./data/apps/qbittorrent/` or `./data/apps/plex/`. Compose projects and containers use the stable `hearthos-qbittorrent` and `hearthos-plex` names. The adapter executes `docker compose` with explicit argument arrays, never a shell command built from setup values. Installation state and user parameters survive HearthOS restarts; an interrupted installation is marked failed and its project is cleaned up when ownership can be verified.
 
-`POST /api/v1/installations/{slug}` accepts the setup parameters, and `GET /api/v1/installations/{slug}` returns status without the Plex claim token. `POST /api/v1/installations/{slug}/uninstall` removes only the owned Compose project. It preserves configuration, downloads, media, and generated files. Deleting those files requires a separate `POST /api/v1/installations/{slug}/data/delete` request after uninstall, explicit config/data selections, and the application slug as confirmation. Compose down is refused if an external container is present in the project.
+`POST /api/v1/installations/{slug}` accepts the setup parameters, and `GET /api/v1/installations/{slug}` returns status without the Plex claim token. `POST /api/v1/installations/{slug}/update` accepts an `image` with another tag from the same built-in image repository. It checks ARM64 availability, recreates the container, verifies running/health state, and restores the prior Compose file and installation metadata after a failure or interrupted update. Foreign image repositories and arbitrary Compose imports remain unavailable.
+
+`POST /api/v1/installations/{slug}/uninstall` removes only the owned Compose project. It preserves configuration, downloads, media, and generated files. Deleting those files requires a separate `POST /api/v1/installations/{slug}/data/delete` request after uninstall, explicit config/data selections, and the application slug as confirmation. Compose down is refused if an external container is present in the project.
 
 ## Live metrics
 
@@ -132,6 +140,8 @@ Both modes use the host's `./data` directory. Local test media belongs in `./tes
 ## HTTP conventions
 
 Health is available at `GET /api/health` and its versioned alias `GET /api/v1/health`. Resource APIs added in later stages belong under `/api/v1`. API errors use a consistent JSON envelope with an error code, safe message, and request ID. Every response also carries `X-Request-ID`.
+
+Responses include a restrictive content security policy, frame/MIME/referrer protections, and cross-origin isolation headers. Request targets are limited to 8 KiB, headers to 32 KiB, and ordinary mutation bodies to 2 MiB; torrent and file uploads retain their dedicated streaming limits. Authentication, CSRF validation, and backend ownership authorization remain mandatory on every applicable mutation.
 
 Other available commands:
 

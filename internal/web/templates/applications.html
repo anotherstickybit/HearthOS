@@ -13,6 +13,7 @@
         <div class="installation-card__body">
             {{if .Message}}<p class="installation-message">{{.Message}}</p>{{end}}
             {{if eq .State "installing"}}<div class="install-progress" role="status"><span class="spinner"></span><span>Устанавливаем {{.Name}}. Не закрывайте HearthOS.</span></div>{{end}}
+            {{if eq .State "updating"}}<div class="install-progress" role="status"><span class="spinner"></span><span>Обновляем {{.Name}} и проверяем состояние. При ошибке предыдущая конфигурация будет восстановлена.</span></div>{{end}}
             {{if and $.SetupError (eq $.SetupSlug .Slug)}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Операция не выполнена" "Description" $.SetupError}}{{end}}
             {{if .CanInstall}}
             <form method="post" action="/api/v1/installations/{{.Slug}}" hx-post="/api/v1/installations/{{.Slug}}" hx-target="#page-content" hx-swap="innerHTML" hx-indicator="#install-request-{{.Slug}}" hx-disabled-elt="button">
@@ -39,6 +40,13 @@
                 {{end}}
                 <div class="install-request" id="install-request-{{.Slug}}" role="status"><span class="spinner"></span><span>Проверяем образ, загружаем слои и запускаем проект…</span></div>
                 <div class="form-actions"><button class="button button--primary" type="submit">{{template "icon" "plus"}}Установить {{.Name}}</button></div>
+            </form>
+            {{end}}
+            {{if .CanUpdate}}
+            <form class="update-form" method="post" action="/api/v1/installations/{{.Slug}}/update" hx-post="/api/v1/installations/{{.Slug}}/update" hx-target="#page-content" hx-swap="innerHTML" hx-disabled-elt="button" hx-confirm="Обновить {{.Name}} и пересоздать контейнер? При ошибке HearthOS восстановит предыдущую конфигурацию.">
+                <div class="settings-form__heading"><h3>Обновление образа</h3><p>Текущий образ: <span class="mono">{{.CurrentImage}}</span>. Можно указать только другой тег того же репозитория.</p></div>
+                <label class="field"><span>Новый образ с тегом</span><input name="image" type="text" value="{{.TargetImage}}" required autocomplete="off"></label>
+                <div class="form-actions"><button class="button button--primary" type="submit">{{template "icon" "refresh"}}Обновить {{.Name}}</button></div>
             </form>
             {{end}}
             {{if .CanUninstall}}

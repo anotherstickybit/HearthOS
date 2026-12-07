@@ -117,6 +117,21 @@ func (h *handler) settingsPageData(r *http.Request) pageData {
 		data.Settings = h.settings.Public()
 		data.RootsText = strings.Join(data.Settings.AllowedRoots, "\n")
 	}
+	if h.backups != nil {
+		items, err := h.backups.List()
+		if err != nil {
+			data.BackupsError = true
+			h.logBackupError(r, "render backups", err)
+		}
+		for _, item := range items {
+			data.Backups = append(data.Backups, backupView{
+				ID: item.ID, Created: item.CreatedAt.Local().Format("02.01.2006, 15:04"),
+				Size: formatBytes(uint64(max(item.Size, 0))), Files: item.Files,
+				DownloadURL: "/api/v1/backups/" + item.ID + "/download",
+				RestoreURL:  "/api/v1/backups/" + item.ID + "/restore",
+			})
+		}
+	}
 	return data
 }
 

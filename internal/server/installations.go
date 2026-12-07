@@ -58,6 +58,45 @@ func (h *handler) handleInstall(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusCreated, item)
 }
 
+func (h *handler) handleUpdateInstallation(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	r.Body = http.MaxBytesReader(w, r.Body, maxInstallationBody)
+	var image string
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var request struct {
+			Image string `json:"image"`
+		}
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			h.respondInstallationError(w, r, slug, errors.Join(domain.ErrValidation, err))
+			return
+		}
+		image = request.Image
+	} else {
+		if err := r.ParseForm(); err != nil {
+			h.respondInstallationError(w, r, slug, fmt.Errorf("parse update form: %w", domain.ErrValidation))
+			return
+		}
+		image = r.FormValue("image")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), installationTimeout)
+	defer cancel()
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(installationTimeout))
+	item, err := h.applications.Update(ctx, slug, image)
+	if err != nil {
+		h.logApplicationError(r, "update application", err)
+		h.respondInstallationError(w, r, slug, err)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		setToastHeader(w, item.Message, "success")
+		h.renderApplicationsFragment(w, r)
+		return
+	}
+	respondJSON(w, http.StatusOK, item)
+}
+
 func (h *handler) handleUninstall(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	if err := h.applications.Uninstall(r.Context(), slug); err != nil {

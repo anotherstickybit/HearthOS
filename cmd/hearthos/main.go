@@ -15,6 +15,7 @@ import (
 
 	"hearthos/internal/apps"
 	"hearthos/internal/auth"
+	"hearthos/internal/backup"
 	"hearthos/internal/config"
 	"hearthos/internal/docker"
 	"hearthos/internal/files"
@@ -60,6 +61,10 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("initialize application installations: %w", err)
 	}
 	applicationService.SetHostPaths(os.Getenv("HEARTHOS_HOST_DATA_DIR"), os.Getenv("HEARTHOS_HOST_MEDIA_DIR"))
+	backupService, err := backup.NewService(cfg.DataDir, applicationService)
+	if err != nil {
+		return fmt.Errorf("initialize backups: %w", err)
+	}
 
 	normalizedRoots, err := files.NormalizeRoots(cfg.Files.AllowedRoots)
 	if err != nil {
@@ -143,6 +148,7 @@ func run(ctx context.Context) error {
 		Settings:     settingsService,
 		Files:        fileService,
 		Media:        mediaService,
+		Backups:      backupService,
 		SetupChecker: newSetupChecker(dockerClient, cfg.DataDir),
 		HealthChecker: server.HealthCheckerFunc(func(context.Context) error {
 			_, err := os.Stat(cfg.DataDir)
@@ -157,6 +163,7 @@ func run(ctx context.Context) error {
 		Handler:           httpHandler,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout,
+		MaxHeaderBytes:    32 << 10,
 		ReadTimeout:       cfg.Server.ReadTimeout,
 		WriteTimeout:      cfg.Server.WriteTimeout,
 		IdleTimeout:       cfg.Server.IdleTimeout,

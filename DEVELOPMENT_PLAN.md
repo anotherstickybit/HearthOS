@@ -280,21 +280,23 @@ Verified with a legal sample video through the real Docker qBittorrent/Plex flow
 
 ### Work
 
-- [ ] Add qBittorrent/Plex image update, recreate, health verification, and previous-configuration rollback on failure.
-- [ ] Keep custom Compose import and arbitrary application installation out of the MVP.
-- [ ] Implement versioned backup archives for HearthOS state and qBittorrent/Plex configuration, with manifests and checksums.
-- [ ] Test restore into a fresh local data directory before considering backup complete.
-- [ ] Add security headers, request/body limits, secret redaction, and authorization checks to every mutation.
-- [ ] Review SSE hubs and background workers for leaks, backpressure, and graceful shutdown.
-- [ ] Measure idle memory and binary size; investigate if approaching the 50 MB RAM or 30 MB binary targets.
-- [ ] Complete error/empty/loading states and light/dark visual polish across all screens.
+- [x] Add qBittorrent/Plex image update, recreate, health verification, and previous-configuration rollback on failure.
+- [x] Keep custom Compose import and arbitrary application installation out of the MVP.
+- [x] Implement versioned backup archives for HearthOS state and qBittorrent/Plex configuration, with manifests and checksums.
+- [x] Test restore into a fresh local data directory before considering backup complete.
+- [x] Add security headers, request/body limits, secret redaction, and authorization checks to every mutation.
+- [x] Review SSE hubs and background workers for leaks, backpressure, and graceful shutdown.
+- [x] Measure idle memory and binary size; investigate if approaching the 50 MB RAM or 30 MB binary targets.
+- [x] Complete error/empty/loading states and light/dark visual polish across all screens.
 
 ### Exit criteria
 
-- [ ] qBittorrent and Plex updates succeed, and simulated failed updates restore the prior working configuration.
-- [ ] A backup restores both applications' metadata and settings into a clean local instance.
-- [ ] The MVP exposes no custom Compose, generic install, or catalog endpoint that could bypass ownership protections.
-- [ ] Security, integration, race, lint, and browser regression checks pass.
+- [x] qBittorrent and Plex updates succeed, and simulated failed updates restore the prior working configuration.
+- [x] A backup restores both applications' metadata and settings into a clean local instance.
+- [x] The MVP exposes no custom Compose, generic install, or catalog endpoint that could bypass ownership protections.
+- [x] Security, integration, race, lint, and browser regression checks pass.
+
+Verified with real qBittorrent and Plex image updates, injected recreation/health failures with rollback and restart recovery, and restoration into a fresh data directory preserving HearthOS settings plus both applications' metadata/configuration with relocated Compose paths. Native and Docker Chrome acceptance passed update, backup/download/confirmed-restore flows, both themes, and 390-pixel layouts with no browser exceptions. Race-enabled unit tests, uncached Docker integration tests, lint, authenticated smoke checks, and native/ARM64 builds pass. Idle Docker memory was 16.73 MiB; the native binary is 19,629,890 bytes and the statically linked stripped Linux/ARM64 binary is 13,041,824 bytes.
 
 ## Stage 9 — Local release-candidate gate
 
