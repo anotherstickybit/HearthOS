@@ -21,8 +21,8 @@
         </div>
         <form method="post" action="/setup" class="auth-form">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-            <label class="field"><span>Пароль владельца</span><input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required autofocus><small>От 12 до 72 байт. Пароль по умолчанию отсутствует.</small></label>
-            <label class="field"><span>Повторите пароль</span><input name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+            <label class="field"><span>Пароль владельца</span><input name="password" type="password" minlength="3" maxlength="72" autocomplete="new-password" required autofocus><small>Не менее 3 символов и не более 72 байт. Пароль по умолчанию отсутствует.</small></label>
+            <label class="field"><span>Повторите пароль</span><input name="password_confirmation" type="password" minlength="3" maxlength="72" autocomplete="new-password" required></label>
             <label class="field"><span>Разрешённые корни файлов</span><textarea name="allowed_roots" rows="3" required>{{.RootsText}}</textarea><small>Один абсолютный путь на строку. Каталоги будут созданы при необходимости.</small></label>
             <button class="button button--primary" type="submit">Завершить настройку</button>
         </form>

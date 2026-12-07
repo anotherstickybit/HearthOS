@@ -102,7 +102,7 @@ func (h *handler) handlePasswordChange(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, auth.ErrInvalidCredentials) {
 			err = userFacingError("Текущий пароль указан неверно.", domain.ErrValidation)
 		} else if errors.Is(err, domain.ErrValidation) {
-			err = userFacingError("Новый пароль должен содержать от 12 до 72 байт и отличаться от текущего.", domain.ErrValidation)
+			err = userFacingError("Новый пароль должен содержать не менее 3 символов, не более 72 байт и отличаться от текущего.", domain.ErrValidation)
 		}
 		h.respondSettingsError(w, r, err)
 		return

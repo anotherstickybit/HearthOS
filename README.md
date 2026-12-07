@@ -12,7 +12,7 @@ Run natively:
 make run
 ```
 
-Open `http://127.0.0.1:8080`. A fresh data directory opens the setup wizard; create an owner password of 12–72 bytes and choose at least one writable file root. There is no default password.
+Open `http://127.0.0.1:8080`. A fresh data directory opens the setup wizard; create an owner password of at least 3 characters and no more than 72 bytes and choose at least one writable file root. There is no default password.
 
 Run the authenticated smoke check in another terminal, using the password chosen during setup. On a fresh instance, the smoke check completes setup with this password and the default allowed root:
 

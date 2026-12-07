@@ -14,6 +14,27 @@ import (
 
 const testPassword = "correct horse battery"
 
+func TestPasswordMinimumLength(t *testing.T) {
+	tests := []struct {
+		name     string
+		password string
+		valid    bool
+	}{
+		{name: "two ASCII characters", password: "ab", valid: false},
+		{name: "three ASCII characters", password: "abc", valid: true},
+		{name: "two Unicode characters", password: "ёж", valid: false},
+		{name: "three Unicode characters", password: "ёжк", valid: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := ValidatePassword(test.password)
+			if (err == nil) != test.valid {
+				t.Fatalf("ValidatePassword(%q) error = %v, valid = %v", test.password, err, test.valid)
+			}
+		})
+	}
+}
+
 func TestSetupPersistsOnlyBcryptHash(t *testing.T) {
 	dataDir := t.TempDir()
 	service, err := New(dataDir, time.Hour, false)
@@ -23,7 +44,7 @@ func TestSetupPersistsOnlyBcryptHash(t *testing.T) {
 	if service.Configured() {
 		t.Fatal("fresh service unexpectedly has a default password")
 	}
-	if err := service.Setup("short"); !errors.Is(err, domain.ErrValidation) {
+	if err := service.Setup("no"); !errors.Is(err, domain.ErrValidation) {
 		t.Fatalf("short password error = %v", err)
 	}
 	if err := service.Setup(testPassword); err != nil {

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"hearthos/internal/domain"
 
@@ -18,7 +19,7 @@ import (
 )
 
 const (
-	MinPasswordLength = 12
+	MinPasswordLength = 3
 	MaxPasswordLength = 72
 )
 
@@ -231,8 +232,8 @@ func (service *Service) RecordLoginSuccess(key string) {
 }
 
 func ValidatePassword(password string) error {
-	if len(password) < MinPasswordLength {
-		return fmt.Errorf("password must contain at least %d bytes: %w", MinPasswordLength, domain.ErrValidation)
+	if utf8.RuneCountInString(password) < MinPasswordLength {
+		return fmt.Errorf("password must contain at least %d characters: %w", MinPasswordLength, domain.ErrValidation)
 	}
 	if len(password) > MaxPasswordLength {
 		return fmt.Errorf("password must contain at most %d bytes: %w", MaxPasswordLength, domain.ErrValidation)

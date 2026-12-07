@@ -144,7 +144,7 @@ func (h *handler) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := auth.ValidatePassword(password); err != nil {
-		h.renderSetupError(w, r, http.StatusBadRequest, "Пароль должен содержать от 12 до 72 байт.")
+		h.renderSetupError(w, r, http.StatusBadRequest, "Пароль должен содержать не менее 3 символов и не более 72 байт.")
 		return
 	}
 	roots := splitRoots(r.FormValue("allowed_roots"))

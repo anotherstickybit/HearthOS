@@ -163,9 +163,10 @@ func TestFreshDataSetupCompletesWithoutManualConfiguration(t *testing.T) {
 		t.Fatalf("setup page = %d, %s", setup.Code, setup.Body.String())
 	}
 	anonymous := responseCookie(t, setup)
+	password := "abc"
 	form := url.Values{
-		"password":              {stage6Password},
-		"password_confirmation": {stage6Password},
+		"password":              {password},
+		"password_confirmation": {password},
 		"allowed_roots":         {root},
 		"csrf_token":            {extractCSRFToken(t, setup.Body.String())},
 	}
@@ -177,7 +178,7 @@ func TestFreshDataSetupCompletesWithoutManualConfiguration(t *testing.T) {
 		t.Fatal("setup did not configure authentication")
 	}
 	contents, err := os.ReadFile(filepath.Join(dataDir, "auth.json"))
-	if err != nil || bytes.Contains(contents, []byte(stage6Password)) {
+	if err != nil || bytes.Contains(contents, []byte(password)) {
 		t.Fatalf("authentication state contains plain password: %s, %v", contents, err)
 	}
 	restarted, err := auth.New(dataDir, time.Hour, false)
