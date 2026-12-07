@@ -1,23 +1,40 @@
 {{define "downloads"}}
+<div x-data="downloadsAutoRefresh">
 <div class="page-heading">
     <div><span class="eyebrow">qBittorrent</span><h1>Загрузки</h1><p>{{.Description}}</p></div>
-    <span class="connection-label"><span class="status-dot"></span>qBittorrent подключён</span>
+    <div class="button-group">{{if .DownloadsError}}{{template "status-badge" dict "Label" "Нет соединения" "Tone" "danger"}}{{else}}{{template "status-badge" dict "Label" "qBittorrent подключён" "Tone" "success"}}{{end}}<a class="button button--secondary" href="/downloads" hx-get="/downloads" hx-target="#page-content">{{template "icon" "refresh"}}Обновить</a></div>
 </div>
-<div x-data="{ magnet: '' }">
-    <form class="card magnet-form" @submit.prevent="$dispatch('toast', { message: 'Загрузка добавлена в демонстрационную очередь', tone: 'success' }); magnet = ''">
-        <label for="magnet">Добавить magnet-ссылку</label><div class="magnet-form__row"><input id="magnet" name="magnet" type="text" x-model="magnet" placeholder="magnet:?xt=urn:btih:…" required><button class="button button--primary" type="submit" :disabled="magnet.length === 0">{{template "icon" "plus"}}Добавить</button></div>
+{{if .DownloadsError}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Не удалось получить очередь" "Description" .DownloadsError}}{{end}}
+<div class="download-add-grid">
+    <form class="card magnet-form" method="post" action="/api/v1/downloads/magnet" hx-post="/api/v1/downloads/magnet" hx-target="#page-content" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><label for="magnet">Добавить magnet-ссылку</label>
+        <div class="magnet-form__row"><input id="magnet" name="magnet" type="text" placeholder="magnet:?xt=urn:btih:…" required><select name="category" aria-label="Категория" required><option value="{{.MovieCategory}}">Фильмы · {{.MovieCategory}}</option><option value="{{.SeriesCategory}}">Сериалы · {{.SeriesCategory}}</option></select><button class="button button--primary" type="submit">{{template "icon" "plus"}}Добавить</button></div>
+    </form>
+    <form class="card torrent-file-form" method="post" action="/api/v1/downloads/file" enctype="multipart/form-data" hx-post="/api/v1/downloads/file" hx-target="#page-content" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><label for="torrent-file">Добавить .torrent файл</label>
+        <div class="magnet-form__row"><input id="torrent-file" name="torrent" type="file" accept=".torrent" required><select name="category" aria-label="Категория" required><option value="{{.MovieCategory}}">Фильмы</option><option value="{{.SeriesCategory}}">Сериалы</option></select><button class="button button--secondary" type="submit">{{template "icon" "upload"}}Добавить</button></div>
     </form>
 </div>
 <div class="summary-grid summary-grid--four">
-    <div class="summary-card"><span>Активные</span><strong>2</strong><small>1 ожидает импорта</small></div><div class="summary-card"><span>Скорость загрузки</span><strong>11,8 <small>МБ/с</small></strong><small>Лимит не задан</small></div><div class="summary-card"><span>Скорость отдачи</span><strong>0,6 <small>МБ/с</small></strong><small>3 раздачи</small></div><div class="summary-card"><span>Завершено сегодня</span><strong>7</strong><small>84,2 ГБ</small></div>
+    <div class="summary-card"><span>Активные</span><strong>{{.DownloadSummary.Active}}</strong><small>Завершено в очереди: {{.DownloadSummary.Completed}}</small></div>
+    <div class="summary-card"><span>Скорость загрузки</span><strong>{{.DownloadSummary.DownloadSpeed}}</strong><small>{{if .DownloadSummary.DownloadLimit}}Лимит: {{.DownloadSummary.DownloadLimit}} Б/с{{else}}Лимит не задан{{end}}</small></div>
+    <div class="summary-card"><span>Скорость отдачи</span><strong>{{.DownloadSummary.UploadSpeed}}</strong><small>{{if .DownloadSummary.UploadLimit}}Лимит: {{.DownloadSummary.UploadLimit}} Б/с{{else}}Лимит не задан{{end}}</small></div>
+    <div class="summary-card"><span>Импортировано</span><strong>{{len .ImportHistory}}</strong><small>Сохранённая история обработки</small></div>
 </div>
 <section class="card table-card">
-    {{template "section-heading" dict "Title" "Очередь загрузок" "Description" "Обновлено только что"}}
-    {{template "loading-state"}}
-    <div class="table-wrap"><table><thead><tr><th>Название</th><th>Состояние</th><th>Прогресс</th><th>Скорость</th><th>Осталось</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>{{range .Downloads}}<tr>
-        <td class="download-name"><strong>{{.Name}}</strong><small>{{.Size}}</small></td><td>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</td>
+    {{template "section-heading" dict "Title" "Очередь загрузок" "Description" "Данные qBittorrent и состояние автоматического импорта"}}
+    {{if .Downloads}}<div class="table-wrap"><table><thead><tr><th>Название</th><th>Состояние</th><th>Прогресс</th><th>Скорость</th><th>Осталось</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>{{range .Downloads}}<tr>
+        <td class="download-name"><strong>{{.Name}}</strong><small>{{.Size}} · {{.Category}}{{if .ImportStatus}} · {{.ImportStatus}}{{end}}</small></td><td>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</td>
         <td><div class="table-progress"><div><span>{{.Percent}}%</span></div>{{template "progress-bar" dict "Percent" .Percent "Tone" .Tone "Label" .Name}}</div></td><td>{{.Speed}}</td><td>{{.ETA}}</td>
-        <td><div class="row-actions"><button class="icon-button" type="button" aria-label="Приостановить {{.Name}}" @click="$dispatch('toast', { message: 'Загрузка приостановлена', tone: 'success' })">{{template "icon" "pause"}}</button><button class="icon-button icon-button--danger" type="button" aria-label="Удалить {{.Name}}" @click="$dispatch('open-confirm', { title: 'Удалить загрузку?', message: 'Загруженные файлы останутся на диске.', confirmLabel: 'Удалить', successMessage: 'Загрузка удалена из очереди' })">{{template "icon" "trash"}}</button></div></td>
-    </tr>{{if .Error}}<tr class="table-message"><td colspan="6">{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Не удалось продолжить" "Description" .Error}}</td></tr>{{end}}{{end}}</tbody></table></div>
+        <td><div class="row-actions">{{if .CanPause}}<form method="post" action="{{.ActionURL}}pause" hx-post="{{.ActionURL}}pause" hx-target="#page-content"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-button" type="submit" aria-label="Приостановить {{.Name}}">{{template "icon" "pause"}}</button></form>{{else}}<form method="post" action="{{.ActionURL}}resume" hx-post="{{.ActionURL}}resume" hx-target="#page-content"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-button" type="submit" aria-label="Возобновить {{.Name}}">{{template "icon" "play"}}</button></form>{{end}}<details class="delete-download"><summary class="icon-button icon-button--danger" aria-label="Удалить {{.Name}}">{{template "icon" "trash"}}</summary><form class="card delete-download__form" method="post" action="{{.DeleteURL}}" hx-post="{{.DeleteURL}}" hx-target="#page-content" x-data="{ deleteData: false }"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><strong>Удалить загрузку?</strong><p>По умолчанию файлы остаются на диске.</p><label><input type="checkbox" name="delete_data" value="true" x-model="deleteData"> Также удалить файлы</label><label x-show="deleteData">Введите идентификатор для подтверждения<input name="confirmation" :required="deleteData" autocomplete="off" placeholder="{{.Hash}}"></label><button class="button button--danger" type="submit">Подтвердить удаление</button></form></details></div></td>
+    </tr>{{end}}</tbody></table></div>{{else}}{{template "empty-state" dict "Icon" "downloads" "Title" "Очередь пуста" "Description" "Добавьте magnet-ссылку или .torrent файл с категорией фильмов либо сериалов."}}{{end}}
 </section>
+<section class="card settings-form">
+    <form method="post" action="/api/v1/downloads/limits" hx-post="/api/v1/downloads/limits" hx-target="#page-content"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><div class="settings-form__heading"><h2>Глобальные лимиты скорости</h2><p>Значения в байтах в секунду. Ноль снимает ограничение.</p></div><div class="form-grid"><label class="field"><span>Загрузка, Б/с</span><input name="download_limit" type="number" min="0" value="{{.DownloadSummary.DownloadLimit}}" required></label><label class="field"><span>Отдача, Б/с</span><input name="upload_limit" type="number" min="0" value="{{.DownloadSummary.UploadLimit}}" required></label></div><div class="form-actions"><button class="button button--secondary" type="submit">Применить лимиты</button></div></form>
+</section>
+<section class="card">
+    {{template "section-heading" dict "Title" "Автоматический импорт" "Description" "Постоянная история с безопасным повтором после ошибок"}}
+    {{if .ImportHistory}}<div class="import-history">{{range .ImportHistory}}<article class="import-record"><div class="import-record__heading"><div><strong>{{.Name}}</strong><small>{{.Destination}} · {{.Updated}}</small></div>{{template "status-badge" dict "Label" .Status "Tone" .Tone}}</div>{{if .Error}}{{template "alert" dict "Tone" "danger" "Icon" "alert" "Title" "Требуется внимание" "Description" .Error}}{{end}}{{if .CanRetry}}<form method="post" action="{{.RetryURL}}" hx-post="{{.RetryURL}}" hx-target="#page-content"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="button button--secondary" type="submit">{{template "icon" "refresh"}}Повторить</button></form>{{end}}</article>{{end}}</div>{{else}}{{template "empty-state" dict "Icon" "film" "Title" "История импорта пуста" "Description" "Завершённые загрузки с настроенными категориями появятся здесь."}}{{end}}
+</section>
+</div>
 {{end}}

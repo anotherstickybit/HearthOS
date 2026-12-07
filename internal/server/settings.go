@@ -61,6 +61,33 @@ func (h *handler) handleIntegrationSettings(w http.ResponseWriter, r *http.Reque
 	h.respondSettingsSuccess(w, r, "Настройки интеграций сохранены")
 }
 
+func (h *handler) handleMediaSettings(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxSettingsBody)
+	var mapping settings.MediaMapping
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&mapping); err != nil {
+			h.respondSettingsError(w, r, errors.Join(domain.ErrValidation, err))
+			return
+		}
+	} else {
+		if err := r.ParseForm(); err != nil {
+			h.respondSettingsError(w, r, errors.Join(domain.ErrValidation, err))
+			return
+		}
+		mapping = settings.MediaMapping{
+			MoviesCategory: r.FormValue("movies_category"), MoviesRoot: r.FormValue("movies_root"),
+			SeriesCategory: r.FormValue("series_category"), SeriesRoot: r.FormValue("series_root"),
+		}
+	}
+	if err := h.settings.UpdateMedia(mapping); err != nil {
+		h.respondSettingsError(w, r, err)
+		return
+	}
+	h.respondSettingsSuccess(w, r, "Сопоставления категорий и медиатеки сохранены")
+}
+
 func (h *handler) handlePasswordChange(w http.ResponseWriter, r *http.Request) {
 	currentPassword, newPassword, confirmation, err := decodePasswordChange(w, r)
 	if err != nil {

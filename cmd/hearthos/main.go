@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"hearthos/internal/apps"
@@ -16,9 +18,12 @@ import (
 	"hearthos/internal/config"
 	"hearthos/internal/docker"
 	"hearthos/internal/files"
+	"hearthos/internal/media"
 	"hearthos/internal/metrics"
+	"hearthos/internal/plex"
 	"hearthos/internal/server"
 	"hearthos/internal/settings"
+	"hearthos/internal/torrent"
 )
 
 func main() {
@@ -64,11 +69,22 @@ func run(ctx context.Context) error {
 	for _, root := range normalizedRoots {
 		rootPaths = append(rootPaths, root.Path)
 	}
+	mediaMapping := settings.MediaMapping{MoviesCategory: "movies", SeriesCategory: "series"}
+	if len(rootPaths) > 0 {
+		mediaMapping.MoviesRoot = filepath.Join(rootPaths[0], "movies")
+		mediaMapping.SeriesRoot = filepath.Join(rootPaths[0], "series")
+	}
 	settingsService, err := settings.New(cfg.DataDir, settings.Values{
 		AllowedRoots:    rootPaths,
 		RefreshInterval: cfg.Metrics.RefreshInterval,
-		QBittorrent:     settings.Integration{URL: "http://127.0.0.1:8081"},
-		Plex:            settings.Integration{URL: "http://127.0.0.1:32400"},
+		QBittorrent: settings.Integration{
+			URL:      environmentDefault("HEARTHOS_QBITTORRENT_URL", "http://127.0.0.1:8081"),
+			Username: os.Getenv("HEARTHOS_QBITTORRENT_USERNAME"), Password: os.Getenv("HEARTHOS_QBITTORRENT_PASSWORD"),
+		},
+		Plex: settings.Integration{
+			URL: environmentDefault("HEARTHOS_PLEX_URL", "http://127.0.0.1:32400"), Token: os.Getenv("HEARTHOS_PLEX_TOKEN"),
+		},
+		Media: mediaMapping,
 	})
 	if err != nil {
 		return fmt.Errorf("initialize settings: %w", err)
@@ -82,6 +98,30 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("initialize authentication: %w", err)
 	}
+
+	mediaService, err := media.NewService(media.Options{
+		DataDir: cfg.DataDir, Settings: settingsService,
+		TorrentFactory: func(integration settings.Integration) (torrent.Client, error) {
+			return torrent.NewQBittorrent(torrent.Config{URL: integration.URL, Username: integration.Username, Password: integration.Password})
+		},
+		PlexFactory: func(integration settings.Integration) (plex.Client, error) {
+			return plex.New(plex.Config{URL: integration.URL, Token: integration.Token})
+		},
+		Logger: logger,
+	})
+	if err != nil {
+		return fmt.Errorf("initialize media automation: %w", err)
+	}
+	mediaContext, stopMedia := context.WithCancel(ctx)
+	mediaDone := make(chan struct{})
+	go func() {
+		defer close(mediaDone)
+		mediaService.Run(mediaContext)
+	}()
+	defer func() {
+		stopMedia()
+		<-mediaDone
+	}()
 
 	metricsService := metrics.NewService(metrics.NewSystemProvider(cfg.Metrics.DiskPaths), currentSettings.RefreshInterval)
 	metricsContext, stopMetrics := context.WithCancel(ctx)
@@ -102,6 +142,7 @@ func run(ctx context.Context) error {
 		Auth:         authService,
 		Settings:     settingsService,
 		Files:        fileService,
+		Media:        mediaService,
 		SetupChecker: newSetupChecker(dockerClient, cfg.DataDir),
 		HealthChecker: server.HealthCheckerFunc(func(context.Context) error {
 			_, err := os.Stat(cfg.DataDir)
@@ -150,6 +191,13 @@ func run(ctx context.Context) error {
 		}
 		return fmt.Errorf("serve HTTP: %w", err)
 	}
+}
+
+func environmentDefault(name, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
+	}
+	return fallback
 }
 
 func newLogger(cfg config.LogConfig) (*slog.Logger, error) {

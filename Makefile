@@ -2,7 +2,7 @@ BINARY := hearthos
 BUILD_DIR := build
 COMPOSE := docker compose -p hearthos-local -f compose.yaml
 
-.PHONY: run docker-up docker-down test test-integration lint fmt build build-pi smoke
+.PHONY: run docker-up docker-down docker-media-up docker-media-down test test-integration lint fmt build build-pi smoke
 
 run:
 	go run ./cmd/hearthos
@@ -13,6 +13,13 @@ docker-up:
 
 docker-down:
 	HEARTHOS_HOST_DATA_DIR="$(CURDIR)/data" HEARTHOS_HOST_MEDIA_DIR="$(CURDIR)/testdata/media" $(COMPOSE) down --remove-orphans
+
+docker-media-up:
+	mkdir -p data testdata/media testdata/downloads testdata/qbittorrent/config testdata/plex/config testdata/plex/transcode
+	HEARTHOS_HOST_DATA_DIR="$(CURDIR)/data" HEARTHOS_HOST_MEDIA_DIR="$(CURDIR)/testdata/media" HEARTHOS_UID=$$(id -u) HEARTHOS_GID=$$(id -g) HEARTHOS_QBITTORRENT_URL="http://qbittorrent:8080" HEARTHOS_PLEX_URL="http://plex:32400" $(COMPOSE) --profile media up --build -d
+
+docker-media-down:
+	HEARTHOS_HOST_DATA_DIR="$(CURDIR)/data" HEARTHOS_HOST_MEDIA_DIR="$(CURDIR)/testdata/media" $(COMPOSE) --profile media down --remove-orphans
 
 test:
 	go test -race ./...

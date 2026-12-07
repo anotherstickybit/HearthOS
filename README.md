@@ -36,7 +36,7 @@ The Russian-language UI exposes Dashboard, Applications, Downloads, Files, and S
 
 Dark and light themes follow the system preference initially and persist an explicit choice in the browser's `hearthos-theme` local-storage key. Shared Go templates provide navigation, cards, tables, badges, forms, dialogs, toasts, progress bars, tabs, empty/error/loading states, and log panels. Navigation uses htmx fragments; browser refreshes render the same page content as a full document.
 
-htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. The Downloads screen remains demonstrational and does not perform torrent mutations.
+htmx 2.0.8 and Alpine.js 3.14.9 are vendored under `internal/web/static/vendor/` with their licenses. All CSS, JavaScript, icons, and fonts are local or system-provided; the running application does not contact a CDN and requires no frontend build step. The live Downloads workflows remain server-rendered with htmx and Alpine.js; no SPA is required for this stage.
 
 ## Authentication and setup
 
@@ -49,6 +49,25 @@ State-changing requests require the session's CSRF token. Browser forms submit i
 ## Settings
 
 Settings are persisted in `data/settings.json` with owner-only permissions. General settings control allowed file roots and the metrics refresh interval. The qBittorrent URL/username/password and Plex URL/token are stored for their integrations; public API responses and rendered forms expose only whether a secret is already set. Leaving a secret field empty preserves its stored value. `GET /api/v1/settings` returns the redacted view, while `POST /api/v1/settings/general`, `/integrations`, and `/password` apply changes.
+
+## Downloads, media import, and Plex
+
+The Downloads screen uses the authenticated qBittorrent Web API. It supports magnet links, `.torrent` files up to 16 MiB, queue progress and ETA, pause/resume, global transfer speeds and limits, and removal. The queue refreshes every five seconds without interrupting focused forms or open confirmations. Removing a torrent preserves its files by default; deleting data additionally requires the torrent hash as a separate confirmation. Public errors identify authentication and connection failures without exposing credentials.
+
+`GET /api/v1/downloads` returns the queue, transfer information, import history, and category mappings. Mutations use `POST /api/v1/downloads/magnet`, `/file`, `/limits`, `/{hash}/actions/pause` or `resume`, and `DELETE /api/v1/downloads/{hash}`. `GET /api/v1/imports` returns persistent history, and `POST /api/v1/imports/{hash}/retry` retries a failed import or Plex scan.
+
+Settings maps distinct qBittorrent categories to movie and series directories inside the allowed file roots. A restart-safe worker detects completed downloads, records the source and destination before mutation, and imports each hash once. Same-filesystem files move with a no-overwrite hard-link-and-remove operation. Cross-filesystem imports copy to a staging path, verify a checksum of the complete file tree, atomically commit the destination, and only then remove the source. Symlinks, special files, unsafe paths, duplicate destinations, full disks, permission failures, and partial copies leave source data in place and produce a visible retryable error.
+
+After import, HearthOS discovers Plex library locations and triggers the matching section scan with `X-Plex-Token`. Tokens and qBittorrent passwords remain redacted from APIs, rendered forms, and request URLs. `GET /api/v1/media/summary` provides media-root free space and recent imports for the dashboard.
+
+For a disposable local media environment:
+
+```sh
+make docker-media-up
+make docker-media-down
+```
+
+The opt-in `media` profile adds qBittorrent at `http://127.0.0.1:18081` and Plex at `http://127.0.0.1:32400`, using only `./testdata/` directories and HearthOS test labels. Their containers are external/read-only in the application manager. Set a qBittorrent owner password in its WebUI (the initial temporary password is printed by `docker logs hearthos-test-qbittorrent`), then save `http://qbittorrent:8080` and those credentials in HearthOS Settings. Configure Plex movie/series libraries at `/testdata/media/movies` and `/testdata/media/series`, then save `http://plex:32400` and its token. Integration environment variables only provide defaults for a fresh `settings.json`; existing saved settings take precedence.
 
 ## File manager
 
@@ -103,6 +122,8 @@ Copy `config.example.yaml` to `data/config.yaml` to change local settings. Envir
 - `HEARTHOS_FILES_ALLOWED_ROOTS` (comma-separated)
 - `HEARTHOS_FILES_MAX_UPLOAD_BYTES`
 - `HEARTHOS_HOST_DATA_DIR` and `HEARTHOS_HOST_MEDIA_DIR` (Docker daemon host paths; set automatically by `make docker-up`)
+- `HEARTHOS_QBITTORRENT_URL`, `HEARTHOS_QBITTORRENT_USERNAME`, `HEARTHOS_QBITTORRENT_PASSWORD`
+- `HEARTHOS_PLEX_URL`, `HEARTHOS_PLEX_TOKEN`, and optional `HEARTHOS_PLEX_CLAIM` for the disposable media profile
 
 Duration values use Go syntax such as `5s` or `1m`. Log formats are `text` and `json`; log levels are the standard `slog` levels. Metrics disk paths default to `/`; add the SSD or media mount paths relevant to the host in `metrics.disk_paths`. Authentication and file values provide initial defaults; changes saved through Settings persist in `data/settings.json` and take precedence on later starts. Allowed roots may be absolute paths or paths relative to the server working directory, and are canonicalized when saved.
 

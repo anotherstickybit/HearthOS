@@ -11,8 +11,10 @@ import (
 	"hearthos/internal/apps"
 	"hearthos/internal/docker"
 	"hearthos/internal/files"
+	"hearthos/internal/media"
 	"hearthos/internal/metrics"
 	"hearthos/internal/settings"
+	"hearthos/internal/torrent"
 )
 
 type pageData struct {
@@ -33,6 +35,13 @@ type pageData struct {
 	SetupSlug            string
 	SetupError           string
 	Downloads            []downloadView
+	DownloadSummary      downloadSummaryView
+	DownloadsError       string
+	ImportHistory        []importView
+	MediaLibraries       []mediaStorageView
+	MovieCategory        string
+	SeriesCategory       string
+	DashboardMediaError  string
 	Files                []fileView
 	FileRoots            []fileRootView
 	Breadcrumbs          []breadcrumbView
@@ -108,15 +117,50 @@ type applicationSummaryView struct {
 }
 
 type downloadView struct {
-	Name     string
-	Status   string
-	Tone     string
-	Size     string
-	Percent  int
-	Speed    string
-	ETA      string
-	Error    string
-	Selected bool
+	Hash         string
+	Name         string
+	Category     string
+	Status       string
+	Tone         string
+	Size         string
+	Percent      int
+	Speed        string
+	ETA          string
+	Error        string
+	CanPause     bool
+	ActionURL    string
+	DeleteURL    string
+	ImportStatus string
+}
+
+type downloadSummaryView struct {
+	Active        int
+	DownloadSpeed string
+	UploadSpeed   string
+	DownloadLimit int64
+	UploadLimit   int64
+	Completed     int
+}
+
+type importView struct {
+	Hash        string
+	Name        string
+	Kind        string
+	Destination string
+	Status      string
+	Tone        string
+	Error       string
+	Updated     string
+	CanRetry    bool
+	RetryURL    string
+}
+
+type mediaStorageView struct {
+	Root    string
+	Total   string
+	Free    string
+	Percent int
+	Error   string
 }
 
 type fileView struct {
@@ -158,12 +202,8 @@ type storageView struct {
 func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageData {
 	data := pageData{
 		ActivePath: path,
-		Downloads: []downloadView{
-			{Name: "The.Sentinel.2026.2160p.WEB-DL", Status: "Загружается", Tone: "accent", Size: "18,4 ГБ", Percent: 68, Speed: "8,6 МБ/с", ETA: "11 мин", Selected: true},
-			{Name: "Nature.Archive.S01.1080p", Status: "Загружается", Tone: "accent", Size: "6,2 ГБ", Percent: 34, Speed: "3,2 МБ/с", ETA: "32 мин"},
-			{Name: "Documentary.2025.1080p", Status: "Ошибка", Tone: "danger", Size: "3,1 ГБ", Percent: 12, Speed: "—", ETA: "—", Error: "Недостаточно места на диске. Освободите 2,8 ГБ и возобновите загрузку."},
-		},
-		Files: []fileView{},
+		Downloads:  []downloadView{},
+		Files:      []fileView{},
 	}
 
 	switch path {
@@ -175,7 +215,6 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 		data.Title = "Загрузки"
 		data.Description = "Торренты, скорость передачи и импорт в медиатеку."
 		data.ContentTemplate = "downloads"
-		data.DemoData = true
 	case "/files":
 		data.Title = "Файлы"
 		data.Description = "Файлы медиатеки в разрешённых каталогах."
@@ -197,6 +236,125 @@ func newPageData(path string, snapshot metrics.Snapshot, metricsErr error) pageD
 		data.Downloads = nil
 	}
 	return data
+}
+
+func newDownloadViews(items []torrent.Torrent, imports []media.ImportRecord) []downloadView {
+	importStates := make(map[string]string, len(imports))
+	for _, record := range imports {
+		importStates[record.Hash] = importStatus(record.State)
+	}
+	views := make([]downloadView, 0, len(items))
+	for _, item := range items {
+		status, tone := downloadStatus(item.State)
+		eta := "—"
+		if item.ETA > 0 && item.ETA < 8640000 {
+			eta = formatUptime(uint64(item.ETA))
+		}
+		views = append(views, downloadView{
+			Hash: item.Hash, Name: item.Name, Category: item.Category, Status: status, Tone: tone,
+			Size: formatBytes(uint64(max(item.TotalSize, 0))), Percent: roundedPercent(item.Progress * 100),
+			Speed: formatRate(float64(max(item.DownloadSpeed, 0))), ETA: eta,
+			CanPause:  downloadCanPause(item.State),
+			ActionURL: "/api/v1/downloads/" + url.PathEscape(item.Hash) + "/actions/",
+			DeleteURL: "/api/v1/downloads/" + url.PathEscape(item.Hash), ImportStatus: importStates[item.Hash],
+		})
+	}
+	return views
+}
+
+func newDownloadSummary(snapshot media.DownloadsSnapshot) downloadSummaryView {
+	summary := downloadSummaryView{
+		DownloadSpeed: formatRate(float64(max(snapshot.Transfer.DownloadSpeed, 0))),
+		UploadSpeed:   formatRate(float64(max(snapshot.Transfer.UploadSpeed, 0))),
+		DownloadLimit: snapshot.Transfer.DownloadRateLimit, UploadLimit: snapshot.Transfer.UploadRateLimit,
+	}
+	for _, item := range snapshot.Downloads {
+		if item.Progress >= 1 {
+			summary.Completed++
+		} else {
+			summary.Active++
+		}
+	}
+	return summary
+}
+
+func newImportViews(records []media.ImportRecord) []importView {
+	views := make([]importView, 0, len(records))
+	for _, record := range records {
+		tone := "accent"
+		switch record.State {
+		case media.ImportImported:
+			if record.ScannedAt.IsZero() {
+				tone = "warning"
+			} else {
+				tone = "success"
+			}
+		case media.ImportFailed, media.ImportScanFailed:
+			tone = "danger"
+		}
+		views = append(views, importView{
+			Hash: record.Hash, Name: record.Name, Kind: record.Kind, Destination: record.DestinationPath,
+			Status: importStatus(record.State), Tone: tone, Error: record.Error,
+			Updated:  record.UpdatedAt.Local().Format("02.01.2006, 15:04"),
+			CanRetry: record.State == media.ImportFailed || record.State == media.ImportScanFailed,
+			RetryURL: "/api/v1/imports/" + url.PathEscape(record.Hash) + "/retry",
+		})
+	}
+	return views
+}
+
+func newMediaStorageViews(summary media.MediaSummary) []mediaStorageView {
+	views := make([]mediaStorageView, 0, len(summary.Storage))
+	for _, storage := range summary.Storage {
+		views = append(views, mediaStorageView{Root: storage.Root, Total: formatBytes(storage.Total), Free: formatBytes(storage.Free), Percent: roundedPercent(storage.Percent), Error: storage.Error})
+	}
+	return views
+}
+
+func importStatus(state media.ImportState) string {
+	switch state {
+	case media.ImportPending:
+		return "Ожидает импорта"
+	case media.Importing:
+		return "Импортируется"
+	case media.ImportImported:
+		return "Импортировано"
+	case media.ImportScanFailed:
+		return "Ошибка сканирования Plex"
+	case media.ImportFailed:
+		return "Ошибка импорта"
+	default:
+		return string(state)
+	}
+}
+
+func downloadCanPause(state string) bool {
+	switch state {
+	case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL", "queuedDL",
+		"uploading", "stalledUP", "forcedUP", "queuedUP", "checkingDL", "checkingUP", "checkingResumeData", "allocating":
+		return true
+	default:
+		return false
+	}
+}
+
+func downloadStatus(state string) (string, string) {
+	switch state {
+	case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL":
+		return "Загружается", "accent"
+	case "pausedDL", "stoppedDL":
+		return "Приостановлено", "neutral"
+	case "uploading", "stalledUP", "forcedUP", "pausedUP", "stoppedUP":
+		return "Завершено", "success"
+	case "queuedDL", "queuedUP":
+		return "В очереди", "neutral"
+	case "checkingDL", "checkingUP", "checkingResumeData", "allocating", "moving":
+		return "Проверка", "warning"
+	case "error", "missingFiles":
+		return "Ошибка", "danger"
+	default:
+		return state, "neutral"
+	}
 }
 
 func newFileViews(listing files.Listing) []fileView {

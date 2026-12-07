@@ -254,25 +254,27 @@ Verified with race-enabled unit tests and Docker integration tests covering sess
 
 ### Work
 
-- [ ] Implement `TorrentClient` and a qBittorrent Web API adapter with authentication and typed errors.
-- [ ] Add magnet/file submission, list/progress/ETA, removal with separate delete-data confirmation, global speeds, and speed limits.
-- [ ] Implement the Downloads screen and dashboard download widget, including auto-import status and recent history.
-- [ ] Add configurable category mappings for movies and series.
-- [ ] Build a persistent, restart-safe completed-download worker with idempotent import records.
-- [ ] Validate torrent-derived paths and prevent imports outside the media roots.
-- [ ] Move on the same filesystem when possible; otherwise copy and verify before removing any source data.
-- [ ] Implement Plex library discovery/scan triggering with token-based configuration and secret redaction.
-- [ ] Add media-library free-space and recently imported items to the dashboard.
-- [ ] Add a local Docker Compose media profile with qBittorrent, a compatible Plex test instance, and disposable download/media directories.
-- [ ] Use fakes for deterministic automation tests and a small legal test download/sample video for manual integration tests.
+- [x] Implement `TorrentClient` and a qBittorrent Web API adapter with authentication and typed errors.
+- [x] Add magnet/file submission, list/progress/ETA, removal with separate delete-data confirmation, global speeds, and speed limits.
+- [x] Implement the Downloads screen and dashboard download widget, including auto-import status and recent history.
+- [x] Add configurable category mappings for movies and series.
+- [x] Build a persistent, restart-safe completed-download worker with idempotent import records.
+- [x] Validate torrent-derived paths and prevent imports outside the media roots.
+- [x] Move on the same filesystem when possible; otherwise copy and verify before removing any source data.
+- [x] Implement Plex library discovery/scan triggering with token-based configuration and secret redaction.
+- [x] Add media-library free-space and recently imported items to the dashboard.
+- [x] Add a local Docker Compose media profile with qBittorrent, a compatible Plex test instance, and disposable download/media directories.
+- [x] Use fakes for deterministic automation tests and a small legal test download/sample video for manual integration tests.
 
 ### Exit criteria
 
-- [ ] The local happy path works: add download -> completion detected -> imported to correct media folder -> Plex scan requested -> item visible in the test library.
-- [ ] Restarting HearthOS during/after completion does not duplicate or lose imports.
-- [ ] qBittorrent outage, bad Plex token, full disk, permission failure, duplicate import, and partial copy have visible errors and safe retry behavior.
-- [ ] No failed import silently deletes source data.
-- [ ] Decide with the user whether htmx remains sufficient; do not start an SPA implicitly.
+- [x] The local happy path works: add download -> completion detected -> imported to correct media folder -> Plex scan requested -> item visible in the test library.
+- [x] Restarting HearthOS during/after completion does not duplicate or lose imports.
+- [x] qBittorrent outage, bad Plex token, full disk, permission failure, duplicate import, and partial copy have visible errors and safe retry behavior.
+- [x] No failed import silently deletes source data.
+- [x] Decide with the user whether htmx remains sufficient; do not start an SPA implicitly.
+
+Verified with a legal sample video through the real Docker qBittorrent/Plex flow: completion import, restart recovery without duplicates, Plex scan, and visible H.264/AAC library metadata. Failure tests cover qBittorrent outages, rejected Plex tokens, duplicate destinations, injected full-disk/permission/partial-copy failures, symlink escapes, and safe retries. Native and Docker Chrome flows passed live queue refresh, pause/resume, speed limits, delete-data confirmation, dashboard history/storage, secret redaction, both themes, and 390-pixel layouts with no browser exceptions. Race-enabled unit tests, Docker integration tests, lint, authenticated smoke checks, and native/ARM64 builds pass. The existing htmx/Alpine.js UI is sufficient for this stage; no SPA was introduced.
 
 ## Stage 8 — qBittorrent/Plex updates, backup, and hardening
 

@@ -28,7 +28,14 @@ func TestSettingsPersistAndRedactSecrets(t *testing.T) {
 	); err != nil {
 		t.Fatalf("update integrations: %v", err)
 	}
+	mapping := MediaMapping{MoviesCategory: "films", MoviesRoot: filepath.Join(root, "movies"), SeriesCategory: "shows", SeriesRoot: filepath.Join(root, "series")}
+	if err := service.UpdateMedia(mapping); err != nil {
+		t.Fatalf("update media mappings: %v", err)
+	}
 	public := service.Public()
+	if public.Media != mapping {
+		t.Fatalf("public media mappings = %+v", public.Media)
+	}
 	if !public.QBittorrent.HasPassword || !public.Plex.HasToken {
 		t.Fatalf("public settings lost secret state: %+v", public)
 	}
@@ -54,6 +61,9 @@ func TestSettingsPersistAndRedactSecrets(t *testing.T) {
 	values := restarted.Get()
 	if values.QBittorrent.Password != "torrent-secret" || values.Plex.Token != "plex-secret" {
 		t.Fatal("integration secrets did not survive restart")
+	}
+	if values.Media != mapping {
+		t.Fatalf("media mappings did not survive restart: %+v", values.Media)
 	}
 	if err := restarted.UpdateIntegrations(
 		Integration{URL: "http://qbittorrent:8081", Username: "owner"},

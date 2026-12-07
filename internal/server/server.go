@@ -17,6 +17,7 @@ import (
 	"hearthos/internal/docker"
 	"hearthos/internal/domain"
 	"hearthos/internal/files"
+	"hearthos/internal/media"
 	"hearthos/internal/metrics"
 	"hearthos/internal/settings"
 	"hearthos/internal/web"
@@ -43,6 +44,7 @@ type Options struct {
 	Auth          *auth.Service
 	Settings      *settings.Service
 	Files         *files.Service
+	Media         *media.Service
 	SetupChecker  SetupChecker
 }
 
@@ -54,6 +56,7 @@ type handler struct {
 	auth          *auth.Service
 	settings      *settings.Service
 	files         *files.Service
+	media         *media.Service
 	setupChecker  SetupChecker
 	templates     *template.Template
 }
@@ -92,6 +95,7 @@ func NewHandler(options Options) (http.Handler, error) {
 		auth:          options.Auth,
 		settings:      options.Settings,
 		files:         options.Files,
+		media:         options.Media,
 		setupChecker:  options.SetupChecker,
 		templates:     templates,
 	}
@@ -133,6 +137,7 @@ func NewHandler(options Options) (http.Handler, error) {
 		router.Get("/api/v1/settings", h.handleSettingsAPI)
 		router.Post("/api/v1/settings/general", h.handleGeneralSettings)
 		router.Post("/api/v1/settings/integrations", h.handleIntegrationSettings)
+		router.Post("/api/v1/settings/media", h.handleMediaSettings)
 		router.Post("/api/v1/settings/password", h.handlePasswordChange)
 	}
 	if h.files != nil {
@@ -142,6 +147,18 @@ func NewHandler(options Options) (http.Handler, error) {
 		router.Delete("/api/v1/files", h.handleDeleteFile)
 		router.Post("/api/v1/files/upload", h.handleUploadFile)
 		router.Get("/api/v1/files/download", h.handleDownloadFile)
+	}
+	if h.media != nil {
+		router.Get("/api/v1/downloads", h.handleDownloads)
+		router.Post("/api/v1/downloads/magnet", h.handleAddMagnet)
+		router.Post("/api/v1/downloads/file", h.handleAddTorrentFile)
+		router.Post("/api/v1/downloads/limits", h.handleSpeedLimits)
+		router.Delete("/api/v1/downloads/{hash}", h.handleRemoveDownload)
+		router.Post("/api/v1/downloads/{hash}", h.handleRemoveDownload)
+		router.Post("/api/v1/downloads/{hash}/actions/{action}", h.handleDownloadAction)
+		router.Get("/api/v1/imports", h.handleImports)
+		router.Post("/api/v1/imports/{hash}/retry", h.handleRetryImport)
+		router.Get("/api/v1/media/summary", h.handleMediaSummary)
 	}
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, domain.ErrNotFound)
@@ -168,8 +185,12 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := newPageData(r.URL.Path, snapshot, metricsErr)
 	switch r.URL.Path {
+	case "/", "/dashboard":
+		data = h.dashboardPageData(r, snapshot, metricsErr)
 	case "/applications":
 		data = h.applicationsPageData(r)
+	case "/downloads":
+		data = h.downloadsPageData(r)
 	case "/files":
 		data = h.filesPageData(r)
 	case "/settings":

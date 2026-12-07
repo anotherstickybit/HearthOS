@@ -14,13 +14,62 @@ services:
       HEARTHOS_DATA_DIR: "/data"
       HEARTHOS_HOST_DATA_DIR: "${HEARTHOS_HOST_DATA_DIR}"
       HEARTHOS_HOST_MEDIA_DIR: "${HEARTHOS_HOST_MEDIA_DIR}"
+      HEARTHOS_QBITTORRENT_URL: "${HEARTHOS_QBITTORRENT_URL:-}"
+      HEARTHOS_QBITTORRENT_USERNAME: "${HEARTHOS_QBITTORRENT_USERNAME:-}"
+      HEARTHOS_QBITTORRENT_PASSWORD: "${HEARTHOS_QBITTORRENT_PASSWORD:-}"
+      HEARTHOS_PLEX_URL: "${HEARTHOS_PLEX_URL:-}"
+      HEARTHOS_PLEX_TOKEN: "${HEARTHOS_PLEX_TOKEN:-}"
       HEARTHOS_LOG_FORMAT: "json"
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/data
       - ./testdata/media:/testdata/media
+      - ./testdata/downloads:/downloads
       - /var/run/docker.sock:/var/run/docker.sock
     labels:
       com.hearthos.resource: development-server
+    restart: unless-stopped
+
+  qbittorrent:
+    profiles: ["media"]
+    image: lscr.io/linuxserver/qbittorrent:5.1.4
+    container_name: hearthos-test-qbittorrent
+    environment:
+      PUID: "${HEARTHOS_UID:-1000}"
+      PGID: "${HEARTHOS_GID:-1000}"
+      TZ: Europe/Moscow
+      WEBUI_PORT: "8080"
+      TORRENTING_PORT: "56882"
+    ports:
+      - "127.0.0.1:18081:8080"
+      - "127.0.0.1:56882:56882"
+      - "127.0.0.1:56882:56882/udp"
+    volumes:
+      - ./testdata/qbittorrent/config:/config
+      - ./testdata/downloads:/downloads
+    labels:
+      com.hearthos.test: stage7-media-profile
+      com.hearthos.resource: test-qbittorrent
+    restart: unless-stopped
+
+  plex:
+    profiles: ["media"]
+    image: lscr.io/linuxserver/plex:1.42.1
+    container_name: hearthos-test-plex
+    environment:
+      PUID: "${HEARTHOS_UID:-1000}"
+      PGID: "${HEARTHOS_GID:-1000}"
+      TZ: Europe/Moscow
+      VERSION: docker
+      PLEX_CLAIM: "${HEARTHOS_PLEX_CLAIM:-}"
+    ports:
+      - "127.0.0.1:32400:32400"
+    volumes:
+      - ./testdata/plex/config:/config
+      - ./testdata/plex/transcode:/transcode
+      - ./testdata/media:/testdata/media:ro
+    labels:
+      com.hearthos.test: stage7-media-profile
+      com.hearthos.resource: test-plex
     restart: unless-stopped

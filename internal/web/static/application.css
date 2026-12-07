@@ -1108,6 +1108,27 @@ tbody tr:not(.table-message):hover > td {
     margin-bottom: var(--space-4);
 }
 
+.download-add-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    gap: var(--space-4);
+}
+
+.download-add-grid .magnet-form {
+    margin-bottom: 0;
+}
+
+.torrent-file-form {
+    margin-bottom: var(--space-4);
+}
+
+.torrent-file-form > label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-size: 0.78rem;
+    font-weight: 650;
+}
+
 .magnet-form > label {
     display: block;
     margin-bottom: var(--space-2);
@@ -1185,6 +1206,105 @@ input:read-only {
 
 .table-message:hover > td {
     background: transparent;
+}
+
+.delete-download {
+    position: relative;
+}
+
+.delete-download > summary {
+    list-style: none;
+}
+
+.delete-download > summary::-webkit-details-marker {
+    display: none;
+}
+
+.delete-download__form {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + var(--space-2));
+    right: 0;
+    display: grid;
+    width: min(22rem, calc(100vw - 3rem));
+    gap: var(--space-3);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-lg);
+}
+
+.delete-download__form p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.delete-download__form label {
+    display: grid;
+    gap: var(--space-2);
+    font-size: 0.75rem;
+}
+
+.delete-download__form label:has(input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+}
+
+.delete-download__form input[type="checkbox"] {
+    width: auto;
+    min-height: auto;
+}
+
+.import-history {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.import-record {
+    display: grid;
+    gap: var(--space-3);
+    padding-bottom: var(--space-4);
+    border-bottom: var(--border-width) solid var(--border);
+}
+
+.import-record:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.import-record__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.import-record__heading strong,
+.import-record__heading small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.import-record__heading small {
+    margin-top: var(--space-1);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.import-record > form,
+.import-record .button {
+    justify-self: start;
+}
+
+.media-storage {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+}
+
+.media-storage small {
+    color: var(--text-muted);
 }
 
 .alert {
@@ -1664,6 +1784,10 @@ input:read-only {
 }
 
 @media (max-width: 75rem) {
+    .download-add-grid {
+        grid-template-columns: 1fr;
+    }
+
     .metrics-grid,
     .summary-grid--four {
         grid-template-columns: repeat(2, minmax(0, 1fr));

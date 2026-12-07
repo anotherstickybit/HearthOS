@@ -20,6 +20,14 @@ type Values struct {
 	RefreshSeconds  int64         `json:"refresh_interval_seconds"`
 	QBittorrent     Integration   `json:"qbittorrent"`
 	Plex            Integration   `json:"plex"`
+	Media           MediaMapping  `json:"media"`
+}
+
+type MediaMapping struct {
+	MoviesCategory string `json:"movies_category"`
+	MoviesRoot     string `json:"movies_root"`
+	SeriesCategory string `json:"series_category"`
+	SeriesRoot     string `json:"series_root"`
 }
 
 type Integration struct {
@@ -42,6 +50,7 @@ type PublicValues struct {
 	RefreshSeconds  int64             `json:"refresh_interval_seconds"`
 	QBittorrent     PublicIntegration `json:"qbittorrent"`
 	Plex            PublicIntegration `json:"plex"`
+	Media           MediaMapping      `json:"media"`
 }
 
 type Service struct {
@@ -96,6 +105,7 @@ func (service *Service) Public() PublicValues {
 			URL:      values.Plex.URL,
 			HasToken: values.Plex.Token != "",
 		},
+		Media: values.Media,
 	}
 }
 
@@ -125,6 +135,18 @@ func (service *Service) UpdateIntegrations(qbittorrent, plex Integration) error 
 	}
 	updated.QBittorrent = qbittorrent
 	updated.Plex = plex
+	updated = normalize(updated)
+	if err := validate(updated); err != nil {
+		return err
+	}
+	return service.saveLocked(updated)
+}
+
+func (service *Service) UpdateMedia(mapping MediaMapping) error {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	updated := cloneValues(service.values)
+	updated.Media = mapping
 	updated = normalize(updated)
 	if err := validate(updated); err != nil {
 		return err
@@ -179,6 +201,16 @@ func normalize(values Values) Values {
 	values.QBittorrent.URL = strings.TrimSpace(values.QBittorrent.URL)
 	values.QBittorrent.Username = strings.TrimSpace(values.QBittorrent.Username)
 	values.Plex.URL = strings.TrimSpace(values.Plex.URL)
+	values.Media.MoviesCategory = strings.TrimSpace(values.Media.MoviesCategory)
+	values.Media.SeriesCategory = strings.TrimSpace(values.Media.SeriesCategory)
+	if values.Media.MoviesCategory == "" {
+		values.Media.MoviesCategory = "movies"
+	}
+	if values.Media.SeriesCategory == "" {
+		values.Media.SeriesCategory = "series"
+	}
+	values.Media.MoviesRoot = cleanOptionalRoot(values.Media.MoviesRoot)
+	values.Media.SeriesRoot = cleanOptionalRoot(values.Media.SeriesRoot)
 	return values
 }
 
@@ -209,7 +241,44 @@ func validate(values Values) error {
 	if err := validateIntegrationURL("plex", values.Plex.URL); err != nil {
 		return err
 	}
+	if values.Media.MoviesCategory == values.Media.SeriesCategory {
+		return fmt.Errorf("movie and series categories must differ: %w", domain.ErrValidation)
+	}
+	for _, mapping := range []struct {
+		name string
+		root string
+	}{{"movies", values.Media.MoviesRoot}, {"series", values.Media.SeriesRoot}} {
+		if mapping.root == "" {
+			continue
+		}
+		if !filepath.IsAbs(mapping.root) {
+			return fmt.Errorf("%s media root must be absolute: %w", mapping.name, domain.ErrValidation)
+		}
+		contained := false
+		for _, allowed := range values.AllowedRoots {
+			if withinRoot(allowed, mapping.root) {
+				contained = true
+				break
+			}
+		}
+		if !contained {
+			return fmt.Errorf("%s media root must be inside an allowed file root: %w", mapping.name, domain.ErrValidation)
+		}
+	}
 	return nil
+}
+
+func withinRoot(root, candidate string) bool {
+	relative, err := filepath.Rel(filepath.Clean(root), filepath.Clean(candidate))
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func cleanOptionalRoot(root string) string {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return ""
+	}
+	return filepath.Clean(root)
 }
 
 func validateIntegrationURL(name, value string) error {

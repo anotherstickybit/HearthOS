@@ -253,6 +253,26 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
+    Alpine.data('downloadsAutoRefresh', () => ({
+        timer: null,
+        refreshing: false,
+        init() {
+            this.timer = setInterval(() => this.refresh(), 5000);
+        },
+        destroy() {
+            clearInterval(this.timer);
+        },
+        async refresh() {
+            if (this.refreshing || document.hidden || this.$root.querySelector(':focus, details[open]')) return;
+            this.refreshing = true;
+            try {
+                await htmx.ajax('GET', '/downloads', { target: '#page-content', swap: 'innerHTML' });
+            } finally {
+                this.refreshing = false;
+            }
+        },
+    }));
+
     Alpine.data('applicationLogStream', (containerID) => ({
         source: null,
         reconnectTimer: null,
