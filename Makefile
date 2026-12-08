@@ -1,8 +1,12 @@
 BINARY := hearthos
 BUILD_DIR := build
+VERSION ?= 0.9.0-rc.1
+RELEASE_NAME := $(BINARY)-$(VERSION)-linux-arm64
+RELEASE_DIR := $(BUILD_DIR)/release/$(RELEASE_NAME)
+RELEASE_ARCHIVE := $(BUILD_DIR)/$(RELEASE_NAME).tar.gz
 COMPOSE := docker compose -p hearthos-local -f compose.yaml
 
-.PHONY: run docker-up docker-down docker-media-up docker-media-down test test-integration lint fmt build build-pi smoke
+.PHONY: run docker-up docker-down docker-media-up docker-media-down test test-integration lint fmt build build-pi release deploy-pi smoke
 
 run:
 	go run ./cmd/hearthos
@@ -43,8 +47,27 @@ build:
 
 build-pi:
 	mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" \
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" \
 		-o $(BUILD_DIR)/$(BINARY)-linux-arm64 ./cmd/hearthos
+
+release: build-pi
+	case "$(VERSION)" in *[!0-9A-Za-z._-]*) echo "Invalid VERSION: $(VERSION)" >&2; exit 2;; esac
+	rm -rf "$(RELEASE_DIR)"
+	mkdir -p "$(RELEASE_DIR)"
+	cp $(BUILD_DIR)/$(BINARY)-linux-arm64 "$(RELEASE_DIR)/$(BINARY)"
+	cp config.example.yaml packaging/config.pi.yaml packaging/hearthos.service packaging/install.sh packaging/deploy.sh "$(RELEASE_DIR)/"
+	cd "$(RELEASE_DIR)" && sha256sum hearthos config.example.yaml config.pi.yaml hearthos.service install.sh deploy.sh > SHA256SUMS 2>/dev/null || \
+		(cd "$(RELEASE_DIR)" && shasum -a 256 hearthos config.example.yaml config.pi.yaml hearthos.service install.sh deploy.sh > SHA256SUMS)
+	tar -C "$(BUILD_DIR)/release" -czf "$(RELEASE_ARCHIVE)" "$(RELEASE_NAME)"
+	cd "$(BUILD_DIR)" && sha256sum "$(RELEASE_NAME).tar.gz" > "$(RELEASE_NAME).tar.gz.sha256" 2>/dev/null || \
+		(cd "$(BUILD_DIR)" && shasum -a 256 "$(RELEASE_NAME).tar.gz" > "$(RELEASE_NAME).tar.gz.sha256")
+	@file "$(RELEASE_DIR)/$(BINARY)"
+	@echo "Release candidate: $(RELEASE_ARCHIVE)"
+
+deploy-pi: release
+	test -n "$(PI_HOST)"
+	test -n "$(PI_USER)"
+	bash packaging/deploy.sh "$(RELEASE_ARCHIVE)" "$(PI_USER)@$(PI_HOST)"
 
 smoke:
 	@set -eu; \

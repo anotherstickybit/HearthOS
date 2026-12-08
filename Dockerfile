@@ -8,8 +8,9 @@ RUN go mod download
 
 COPY . .
 ARG TARGETOS TARGETARCH
+ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/hearthos ./cmd/hearthos
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/hearthos ./cmd/hearthos
 
 FROM alpine:3.22
 RUN apk add --no-cache docker-cli-compose && addgroup -S hearthos && adduser -S -G hearthos hearthos

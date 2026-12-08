@@ -2,10 +2,13 @@ package backup
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -121,6 +124,45 @@ func TestBackupRestoresStateAndApplicationsIntoCleanDataDirectory(t *testing.T) 
 	listed, err := targetService.List()
 	if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
 		t.Fatalf("listed backups = %+v, err = %v", listed, err)
+	}
+}
+
+func TestBackupSnapshotsFilesThatChangeAfterDirectoryDiscovery(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "settings.json")
+	writeTestFile(t, source, "small")
+	info, err := os.Stat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := []byte("Plex database grew after the directory was scanned")
+	writeTestFile(t, source, string(contents))
+
+	var archive bytes.Buffer
+	writer := tar.NewWriter(&archive)
+	manifest := Manifest{Files: []Entry{}}
+	if err := addFile(writer, &manifest, source, "state/settings.json", "settings.json", info, t.TempDir()); err != nil {
+		t.Fatalf("archive replaced file: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reader := tar.NewReader(&archive)
+	if _, err := reader.Next(); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(archived, contents) {
+		t.Fatalf("archived contents = %q, want %q", archived, contents)
+	}
+	if len(manifest.Files) != 1 || manifest.Files[0].Size != int64(len(contents)) {
+		t.Fatalf("manifest files = %+v", manifest.Files)
+	}
+	expectedHash := fmt.Sprintf("%x", sha256.Sum256(contents))
+	if manifest.Files[0].SHA256 != expectedHash {
+		t.Fatalf("manifest checksum = %q, want %q", manifest.Files[0].SHA256, expectedHash)
 	}
 }
 

@@ -93,7 +93,7 @@ Managed containers support `POST /api/v1/applications/{id}/actions/start`, `stop
 
 The Applications screen provides only the two built-in setup flows. qBittorrent uses the pinned `lscr.io/linuxserver/qbittorrent:5.1.4` image; Plex uses `lscr.io/linuxserver/plex:1.42.1`. HearthOS checks the registry manifest for the current Linux architecture before starting either project.
 
-qBittorrent setup configures its web and torrent ports, download directory, PUID, and PGID. Plex setup configures web/discovery/DLNA ports, config, transcode and media directories, PUID/PGID, and an optional one-time claim token. Plex mounts the media directory read-only. Paths must be absolute; missing directories are created and checked for the required access. Download/media paths must not overlap application configuration or contain HearthOS's own data directory.
+qBittorrent setup configures its web and torrent ports, download directory, PUID, and PGID. The download directory keeps the same absolute path inside the container so native imports and migrated configurations can access it. Plex setup configures web/discovery/DLNA ports, config, transcode and media directories, PUID/PGID, and an optional one-time claim token. Plex mounts the media directory read-only at the same absolute path inside the container, preserving existing library paths during migration. Paths must be absolute; missing directories are created and checked for the required access. Download/media paths must not overlap application configuration or contain HearthOS's own data directory.
 
 HearthOS writes `compose.yaml` and `installation.json` only under `./data/apps/qbittorrent/` or `./data/apps/plex/`. Compose projects and containers use the stable `hearthos-qbittorrent` and `hearthos-plex` names. The adapter executes `docker compose` with explicit argument arrays, never a shell command built from setup values. Installation state and user parameters survive HearthOS restarts; an interrupted installation is marked failed and its project is cleaned up when ownership can be verified.
 
@@ -153,7 +153,43 @@ make build
 make build-pi
 ```
 
-`make test` enables the race detector. `make lint` checks formatting, runs `go vet`, and runs golangci-lint.
+`make test` enables the race detector. `make lint` checks formatting, runs `go vet`, and runs golangci-lint. `go run ./cmd/hearthos --version` and release binaries report their build version.
+
+## Local release candidate
+
+Build the versioned Linux/ARM64 release with:
+
+```sh
+make release VERSION=0.9.0-rc.1
+```
+
+The archive and its SHA-256 checksum are written to `build/`. It contains the statically linked binary, local and Pi example configurations, a systemd unit, install/deploy scripts, and checksums for every packaged file. Verify and extract it before installation:
+
+```sh
+cd build
+shasum -a 256 --check hearthos-0.9.0-rc.1-linux-arm64.tar.gz.sha256
+tar -tzf hearthos-0.9.0-rc.1-linux-arm64.tar.gz
+```
+
+Build and smoke-test the matching Linux/ARM64 image on an ARM64 Docker host:
+
+```sh
+docker buildx build --platform linux/arm64 --load \
+  --build-arg VERSION=0.9.0-rc.1 -t hearthos:0.9.0-rc.1 .
+docker run --rm hearthos:0.9.0-rc.1 --version
+```
+
+Do not deploy until the complete Stage 9 checklist in `DEVELOPMENT_PLAN.md` passes. Deploy only the exact tested archive to a prepared ARM64 Pi:
+
+```sh
+make deploy-pi VERSION=0.9.0-rc.1 PI_HOST=192.0.2.10 PI_USER=owner
+```
+
+Deployment verifies the archive, copies it over SSH, and invokes the installer with `sudo`. The installer requires Docker and its `docker` group, creates the dedicated `hearthos` system account, installs the binary and systemd unit, and grants Docker socket access. That access is effectively privileged. Existing `/etc/hearthos/config.yaml` and application data are preserved.
+
+The default Pi configuration listens only on `127.0.0.1:8080`; use `ssh -L 8080:127.0.0.1:8080 owner@PI_HOST` for first-run setup. Change the listen address only after authentication is configured. The service can write under `/var/lib/hearthos`; for an SSD or another external media root, add a systemd drop-in such as `ReadWritePaths=/mnt/ssd` under `[Service]`, update the allowed file roots, and reload/restart the service. HTTPS deployments should also enable `auth.secure_cookies`.
+
+A local systemd acceptance rehearsal requires a real ARM64 Linux VM; a Docker container is not a valid systemd test environment. Record the tested version and archive checksum as the only Pi-eligible artifact. Raspberry Pi installation remains a separate, explicit Stage 10 action.
 
 ## Resource safety
 

@@ -123,7 +123,7 @@ func TestQBittorrentInstallRestartUninstallAndDeleteData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{QBittorrentImage, "com.hearthos.app: qbittorrent", "container_name: hearthos-qbittorrent", params.DownloadPath + ":/downloads", strconv.Itoa(params.WebPort) + ":8080/tcp"} {
+	for _, expected := range []string{QBittorrentImage, "com.hearthos.app: qbittorrent", "container_name: hearthos-qbittorrent", params.DownloadPath + ":" + params.DownloadPath, strconv.Itoa(params.WebPort) + ":8080/tcp"} {
 		if !strings.Contains(string(contents), expected) {
 			t.Errorf("Compose file does not contain %q:\n%s", expected, contents)
 		}
@@ -208,7 +208,7 @@ func TestPlexInstallRedactsClaimAndDeletesCustomPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{PlexImage, "PLEX_CLAIM: secret-claim", params.ConfigPath + ":/config", params.TranscodePath + ":/transcode", params.MediaPath + ":/media:ro"} {
+	for _, expected := range []string{PlexImage, "PLEX_CLAIM: secret-claim", params.ConfigPath + ":/config", params.TranscodePath + ":/transcode", params.MediaPath + ":" + params.MediaPath + ":ro"} {
 		if !strings.Contains(string(contents), expected) {
 			t.Errorf("Plex Compose file does not contain %q", expected)
 		}
@@ -499,7 +499,7 @@ func TestComposeUsesHostPathsInDockerMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(contents), "/host/project/data/downloads:/downloads") {
+	if !strings.Contains(string(contents), "/host/project/data/downloads:"+params.DownloadPath) {
 		t.Fatalf("Compose file does not use host download path:\n%s", contents)
 	}
 	if strings.Contains(string(contents), service.dataDir+":") {
@@ -512,7 +512,7 @@ func TestComposeUsesHostPathsInDockerMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(contents), "/host/project/testdata/media/library:/media:ro") {
+	if !strings.Contains(string(contents), "/host/project/testdata/media/library:/testdata/media/library:ro") {
 		t.Fatalf("Compose file does not use host media path:\n%s", contents)
 	}
 }

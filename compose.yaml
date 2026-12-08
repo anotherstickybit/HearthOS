@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VERSION: "${HEARTHOS_VERSION:-dev}"
     image: hearthos:local
     container_name: hearthos-local
     init: true

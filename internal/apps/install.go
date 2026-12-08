@@ -720,7 +720,7 @@ func (service *Service) renderCompose(definition Definition, params InstallParam
 	if definition.Slug == QBittorrentSlug {
 		environment["WEBUI_PORT"] = "8080"
 		environment["TORRENTING_PORT"] = "6881"
-		volumes = append(volumes, service.composePath(filepath.Join(service.appDir(definition.Slug), "config"))+":/config", service.composePath(params.DownloadPath)+":/downloads")
+		volumes = append(volumes, service.composePath(filepath.Join(service.appDir(definition.Slug), "config"))+":/config", service.composePath(params.DownloadPath)+":"+params.DownloadPath)
 		ports = append(ports,
 			fmt.Sprintf("%d:8080/tcp", params.WebPort),
 			fmt.Sprintf("%d:6881/tcp", params.TorrentPort),
@@ -734,7 +734,7 @@ func (service *Service) renderCompose(definition Definition, params InstallParam
 		volumes = append(volumes,
 			service.composePath(params.ConfigPath)+":/config",
 			service.composePath(params.TranscodePath)+":/transcode",
-			service.composePath(params.MediaPath)+":/media:ro",
+			service.composePath(params.MediaPath)+":"+params.MediaPath+":ro",
 		)
 		ports = append(ports,
 			fmt.Sprintf("%d:32400/tcp", params.WebPort),

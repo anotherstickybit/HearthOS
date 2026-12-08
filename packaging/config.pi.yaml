@@ -1,0 +1,23 @@
+server:
+  listen_address: "127.0.0.1:8080"
+  read_header_timeout: "5s"
+  read_timeout: "15s"
+  write_timeout: "30s"
+  idle_timeout: "60s"
+  shutdown_timeout: "10s"
+data_dir: "/var/lib/hearthos"
+metrics:
+  refresh_interval: "2s"
+  disk_paths:
+    - "/"
+    - "/var/lib/hearthos"
+auth:
+  session_ttl: "12h"
+  secure_cookies: false
+files:
+  allowed_roots:
+    - "/var/lib/hearthos/media"
+  max_upload_bytes: 1073741824
+log:
+  level: "info"
+  format: "text"

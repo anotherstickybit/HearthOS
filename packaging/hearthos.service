@@ -1,0 +1,42 @@
+[Unit]
+Description=HearthOS home-server dashboard
+Documentation=https://github.com/maratsadykov/HearthOs
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=hearthos
+Group=hearthos
+WorkingDirectory=/var/lib/hearthos
+Environment=HEARTHOS_CONFIG=/etc/hearthos/config.yaml
+ExecStart=/usr/local/bin/hearthos
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ReadWritePaths=/var/lib/hearthos
+StateDirectory=hearthos
+StateDirectoryMode=0750
+ConfigurationDirectory=hearthos
+ConfigurationDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

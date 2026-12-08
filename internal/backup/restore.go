@@ -42,11 +42,7 @@ func (service *Service) Restore(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	parent := filepath.Dir(service.dataDir)
-	if err := os.MkdirAll(parent, 0o700); err != nil {
-		return err
-	}
-	staging, err := os.MkdirTemp(parent, ".hearthos-restore-*")
+	staging, err := os.MkdirTemp(service.backupsDir, ".hearthos-restore-*")
 	if err != nil {
 		return fmt.Errorf("create restore staging: %w", err)
 	}
@@ -248,7 +244,7 @@ type committedFile struct {
 }
 
 func (service *Service) commitRestore(staging string, entries []Entry) (result error) {
-	rollback, err := os.MkdirTemp(filepath.Dir(service.dataDir), ".hearthos-restore-rollback-*")
+	rollback, err := os.MkdirTemp(service.backupsDir, ".hearthos-restore-rollback-*")
 	if err != nil {
 		return err
 	}

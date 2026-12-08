@@ -304,23 +304,29 @@ Do not deploy to the Pi until every applicable item passes.
 
 ### Clean local verification
 
-- [ ] Start from a clean checkout and documented setup steps.
-- [ ] Run `make test`, `go test -race ./...`, `make test-integration`, and `make lint`.
-- [ ] Run the full UI flow in native mode and again with `make docker-up`.
-- [ ] Complete first-run setup, login/logout, both themes, metrics, qBittorrent/Plex installation and control, file operations, media import, updates, backup, and restore.
-- [ ] Restart HearthOS and Docker Desktop; verify qBittorrent, Plex, and their state recover correctly.
-- [ ] Rehearse Plex migration using a disposable copy of a Plex configuration and verify that the library remains intact.
-- [ ] Verify direct API attempts to mutate an external container still fail.
-- [ ] Check browser console, server logs, error messages, and leaked/orphaned local test resources.
-- [ ] Record known limitations explicitly; do not hide failing acceptance checks.
+- [x] Start from a clean checkout and documented setup steps.
+- [x] Run `make test`, `go test -race ./...`, `make test-integration`, and `make lint`.
+- [x] Run the full UI flow in native mode and again with `make docker-up`.
+- [x] Complete first-run setup, login/logout, both themes, metrics, qBittorrent/Plex installation and control, file operations, media import, updates, backup, and restore.
+- [x] Restart HearthOS and Docker Desktop; verify qBittorrent, Plex, and their state recover correctly.
+- [x] Rehearse Plex migration using a disposable copy of a Plex configuration and verify that the library remains intact.
+- [x] Verify direct API attempts to mutate an external container still fail.
+- [x] Check browser console, server logs, error messages, and leaked/orphaned local test resources.
+- [x] Record known limitations explicitly; do not hide failing acceptance checks.
 
 ### Build verification
 
-- [ ] Build a CGO-disabled `linux/arm64` binary and confirm its architecture with `file`.
-- [ ] Build and smoke-test the local Linux ARM64 Docker image.
-- [ ] Produce a versioned release archive containing the binary, example config, systemd unit, install/deploy scripts, and checksums.
+- [x] Build a CGO-disabled `linux/arm64` binary and confirm its architecture with `file`.
+- [x] Build and smoke-test the local Linux ARM64 Docker image.
+- [x] Produce a versioned release archive containing the binary, example config, systemd unit, install/deploy scripts, and checksums.
 - [ ] Optionally rehearse the systemd installer in a local UTM Ubuntu Server ARM64 VM; Docker alone is not a reliable systemd acceptance environment.
-- [ ] Record the tested release version/checksum as the only artifact eligible for Pi installation.
+- [x] Record the tested release version/checksum as the only artifact eligible for Pi installation.
+
+Verified locally on 2026-12-08 as `0.9.0-rc.1`. The only artifact eligible for a future Pi installation is `build/hearthos-0.9.0-rc.1-linux-arm64.tar.gz`, SHA-256 `82fd85f5e80e75cf6faa33bc800899b31f763309e897267fdc286f98f3cd63c5` (4,996,781 bytes). Its packaged binary is a statically linked Linux/ARM64 executable and reports `HearthOS 0.9.0-rc.1`; all packaged and external checksums pass, and the `hearthos:0.9.0-rc.1` Linux ARM64 image passes the version smoke check.
+
+Native and Docker browser acceptance passed real qBittorrent/Plex installation and control, legal sample download/import/library scans, updates, backup/download/confirmed restore, restart recovery, external-container mutation denial, both themes, and fresh 390-pixel layouts without browser exceptions or console errors. The final backup fixes snapshot concurrently changing files and keep restore staging/rollback inside the writable data directory. Race-enabled tests, uncached integration tests, lint, and authenticated smoke checks pass. Disposable Stage 9 containers, networks, browser, and web seed were removed.
+
+Known limitations: the optional UTM/systemd rehearsal was not performed, and no Raspberry Pi deployment or hardware acceptance was attempted. Docker acceptance is not systemd acceptance.
 
 ## Stage 10 — Install and accept on Raspberry Pi
 

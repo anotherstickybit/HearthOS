@@ -90,6 +90,11 @@ func NewService(dataDir string, applications *apps.Service) (*Service, error) {
 
 func (service *Service) Create(ctx context.Context) (Info, error) {
 	created := service.now()
+	stagingDir, err := os.MkdirTemp(service.backupsDir, ".hearthos-snapshot-*")
+	if err != nil {
+		return Info{}, fmt.Errorf("create backup staging directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(stagingDir) }()
 	id := "hearthos-" + created.Format("20060102T150405.000000000Z")
 	name := id + ".tar.gz"
 	temporary, err := os.CreateTemp(service.backupsDir, ".hearthos-backup-*.tmp")
@@ -116,7 +121,7 @@ func (service *Service) Create(ctx context.Context) (Info, error) {
 			_ = temporary.Close()
 			return Info{}, err
 		}
-		if err := addSource(ctx, tarWriter, &manifest, source); err != nil {
+		if err := addSource(ctx, tarWriter, &manifest, source, stagingDir); err != nil {
 			_ = tarWriter.Close()
 			_ = gzipWriter.Close()
 			_ = temporary.Close()
@@ -183,7 +188,7 @@ func (service *Service) sources() []sourceFile {
 	return sources
 }
 
-func addSource(ctx context.Context, writer *tar.Writer, manifest *Manifest, source sourceFile) error {
+func addSource(ctx context.Context, writer *tar.Writer, manifest *Manifest, source sourceFile, stagingDir string) error {
 	info, err := os.Lstat(source.source)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -198,7 +203,7 @@ func addSource(ctx context.Context, writer *tar.Writer, manifest *Manifest, sour
 		if slug, ok := applicationForArchive(source.archive); ok {
 			manifest.Applications[slug] = Application{ConfigPath: source.source}
 		}
-		return addFile(writer, manifest, source.source, source.archive, source.target, info)
+		return addFile(writer, manifest, source.source, source.archive, source.target, info, stagingDir)
 	}
 	if slug, ok := applicationForArchive(source.archive); ok {
 		manifest.Applications[slug] = Application{ConfigPath: source.source}
@@ -230,7 +235,7 @@ func addSource(ctx context.Context, writer *tar.Writer, manifest *Manifest, sour
 		if err != nil {
 			return err
 		}
-		return addFile(writer, manifest, current, path.Join(source.archive, filepath.ToSlash(relative)), path.Join(source.target, filepath.ToSlash(relative)), entryInfo)
+		return addFile(writer, manifest, current, path.Join(source.archive, filepath.ToSlash(relative)), path.Join(source.target, filepath.ToSlash(relative)), entryInfo, stagingDir)
 	})
 }
 
@@ -243,18 +248,18 @@ func applicationForArchive(archivePath string) (string, bool) {
 	return "", false
 }
 
-func addFile(writer *tar.Writer, manifest *Manifest, source, archivePath, target string, info os.FileInfo) error {
+func addFile(writer *tar.Writer, manifest *Manifest, source, archivePath, target string, info os.FileInfo, stagingDir string) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("not a regular file")
 	}
-	file, err := os.Open(source)
+	if len(manifest.Files) >= maxArchiveFiles {
+		return fmt.Errorf("too many files")
+	}
+	file, info, err := snapshotFile(source, stagingDir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	if len(manifest.Files) >= maxArchiveFiles {
-		return fmt.Errorf("too many files")
-	}
 	mode := uint32(info.Mode().Perm())
 	if mode&0o600 != 0o600 {
 		mode = 0o600
@@ -269,6 +274,64 @@ func addFile(writer *tar.Writer, manifest *Manifest, source, archivePath, target
 	}
 	manifest.Files = append(manifest.Files, Entry{Path: archivePath, Target: target, Size: info.Size(), SHA256: hex.EncodeToString(hash.Sum(nil)), Mode: mode})
 	return nil
+}
+
+func snapshotFile(source, stagingDir string) (*os.File, os.FileInfo, error) {
+	for attempt := 0; attempt < 3; attempt++ {
+		file, info, stable, err := copyFileSnapshot(source, stagingDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		if stable {
+			return file, info, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("file changed while being archived: %s", source)
+}
+
+func copyFileSnapshot(source, stagingDir string) (*os.File, os.FileInfo, bool, error) {
+	file, err := os.Open(source)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	before, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, false, err
+	}
+	if !before.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, nil, false, fmt.Errorf("not a regular file")
+	}
+	snapshot, err := os.CreateTemp(stagingDir, ".snapshot-*")
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, false, err
+	}
+	removeSnapshot := func() {
+		_ = snapshot.Close()
+		_ = os.Remove(snapshot.Name())
+	}
+	_, copyErr := io.Copy(snapshot, file)
+	after, statErr := file.Stat()
+	current, currentErr := os.Stat(source)
+	closeErr := file.Close()
+	if err := errors.Join(copyErr, statErr, currentErr, closeErr); err != nil {
+		removeSnapshot()
+		return nil, nil, false, err
+	}
+	stable := before.Size() == after.Size() && before.ModTime().Equal(after.ModTime()) &&
+		after.Size() == current.Size() && after.ModTime().Equal(current.ModTime()) &&
+		os.SameFile(before, after) && os.SameFile(after, current)
+	if !stable {
+		removeSnapshot()
+		return nil, nil, false, nil
+	}
+	if _, err := snapshot.Seek(0, io.SeekStart); err != nil {
+		removeSnapshot()
+		return nil, nil, false, err
+	}
+	return snapshot, after, true, nil
 }
 
 func (service *Service) List() ([]Info, error) {
