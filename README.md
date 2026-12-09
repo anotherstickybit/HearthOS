@@ -155,6 +155,31 @@ make build-pi
 
 `make test` enables the race detector. `make lint` checks formatting, runs `go vet`, and runs golangci-lint. `go run ./cmd/hearthos --version` and release binaries report their build version.
 
+## GitHub releases and Raspberry Pi installation
+
+Pushing a tag named `v*` runs the GitHub Actions release workflow. It runs the tests and `go vet`, builds the Linux/ARM64 archive and checksum, and publishes them to GitHub Releases. Tags containing a hyphen, such as `v0.9.0-rc.1`, are marked as prereleases.
+
+On a 64-bit ARM Raspberry Pi with Docker Engine, the Compose plugin, and a `docker` group already installed, install the latest stable release from the public GitHub repository with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anotherstickybit/HearthOs/main/packaging/install-from-github.sh | bash -s -- latest
+```
+
+Install a specific release, including a prerelease, by passing its tag instead:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anotherstickybit/HearthOs/main/packaging/install-from-github.sh | bash -s -- v0.9.0-rc.1
+```
+
+The installer verifies the archive checksum and invokes the existing systemd installer through `sudo`. Re-running it with a newer release updates the binary and service while preserving `/etc/hearthos/config.yaml` and `/var/lib/hearthos`. Updates are explicit; no background updater is installed. Use an SSH tunnel for first-run setup as described below.
+
+To publish a new release from the repository:
+
+```sh
+git tag v0.9.0-rc.1
+git push origin v0.9.0-rc.1
+```
+
 ## Local release candidate
 
 Build the versioned Linux/ARM64 release with:

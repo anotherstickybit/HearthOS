@@ -1,6 +1,6 @@
 [Unit]
 Description=HearthOS home-server dashboard
-Documentation=https://github.com/maratsadykov/HearthOs
+Documentation=https://github.com/anotherstickybit/HearthOs
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
