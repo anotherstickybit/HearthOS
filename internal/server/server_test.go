@@ -93,6 +93,22 @@ func TestMVPRoutesAndLocalAssets(t *testing.T) {
 	}
 }
 
+func TestPageDisplaysConfiguredVersion(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler, err := NewHandler(Options{Logger: logger, Version: "0.9.0-rc.1"})
+	if err != nil {
+		t.Fatalf("create handler: %v", err)
+	}
+
+	response := performRequest(handler, http.MethodGet, "/dashboard")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if expected := `<span class="version">HearthOS 0.9.0-rc.1</span>`; !strings.Contains(response.Body.String(), expected) {
+		t.Errorf("response does not contain %q", expected)
+	}
+}
+
 func TestHTMXFragmentsUseSharedPageMarkup(t *testing.T) {
 	handler := newTestHandler(t, fakeHealthChecker{})
 	for _, path := range []string{"/dashboard", "/applications", "/downloads", "/files", "/settings"} {

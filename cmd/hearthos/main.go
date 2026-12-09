@@ -148,6 +148,7 @@ func run(ctx context.Context) error {
 
 	httpHandler, err := server.NewHandler(server.Options{
 		Logger:       logger,
+		Version:      version,
 		Metrics:      metricsService,
 		Applications: applicationService,
 		Auth:         authService,

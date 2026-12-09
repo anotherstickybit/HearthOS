@@ -33,7 +33,7 @@
             {{template "navigation" .}}
             <div class="sidebar__status">
                 <div class="server-status"><span class="status-dot"></span><div><strong>Домашний сервер</strong><span>В сети · 12 дней</span></div></div>
-                <span class="version">HearthOS 0.1.0</span>
+                <span class="version">HearthOS {{.Version}}</span>
             </div>
         </aside>
         <button class="sidebar-overlay" type="button" x-show="mobileNav" x-cloak @click="mobileNav = false" aria-label="Закрыть меню"></button>

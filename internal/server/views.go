@@ -19,6 +19,7 @@ import (
 
 type pageData struct {
 	Title                string
+	Version              string
 	Description          string
 	ActivePath           string
 	ContentTemplate      string

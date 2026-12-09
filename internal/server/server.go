@@ -39,6 +39,7 @@ func (fn HealthCheckerFunc) Check(ctx context.Context) error {
 
 type Options struct {
 	Logger        *slog.Logger
+	Version       string
 	HealthChecker HealthChecker
 	Metrics       *metrics.Service
 	Applications  *apps.Service
@@ -52,6 +53,7 @@ type Options struct {
 
 type handler struct {
 	logger        *slog.Logger
+	version       string
 	healthChecker HealthChecker
 	metrics       *metrics.Service
 	applications  *apps.Service
@@ -67,6 +69,9 @@ type handler struct {
 func NewHandler(options Options) (http.Handler, error) {
 	if options.Logger == nil {
 		options.Logger = slog.Default()
+	}
+	if options.Version == "" {
+		options.Version = "dev"
 	}
 	if options.HealthChecker == nil {
 		options.HealthChecker = HealthCheckerFunc(func(context.Context) error { return nil })
@@ -92,6 +97,7 @@ func NewHandler(options Options) (http.Handler, error) {
 
 	h := &handler{
 		logger:        options.Logger,
+		version:       options.Version,
 		healthChecker: options.HealthChecker,
 		metrics:       options.Metrics,
 		applications:  options.Applications,
@@ -212,6 +218,7 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.CSRFToken = currentCSRFToken(r)
+	data.Version = h.version
 	var contents bytes.Buffer
 	if err := h.templates.ExecuteTemplate(&contents, templateName, data); err != nil {
 		h.logger.Error("render page", "request_id", middleware.GetReqID(r.Context()), "template", templateName, "error", err)
