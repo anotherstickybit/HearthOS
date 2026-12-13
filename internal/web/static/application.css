@@ -1112,9 +1112,11 @@ tbody tr:not(.table-message):hover > td {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
     gap: var(--space-4);
+    margin-bottom: var(--space-4);
 }
 
-.download-add-grid .magnet-form {
+.download-add-grid .magnet-form,
+.download-add-grid .torrent-file-form {
     margin-bottom: 0;
 }
 
