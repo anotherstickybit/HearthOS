@@ -167,6 +167,7 @@ func decodeInstallParams(w http.ResponseWriter, r *http.Request, slug string) (a
 		TranscodePath: r.FormValue("transcode_path"),
 		MediaPath:     r.FormValue("media_path"),
 		ClaimToken:    r.FormValue("claim_token"),
+		WebUIPassword: r.FormValue("webui_password"),
 	}
 	fields := []struct {
 		name   string

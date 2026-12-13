@@ -194,13 +194,9 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("HX-Request") == "true" {
 		templateName = "fragment"
 	}
-	var snapshot metrics.Snapshot
-	var metricsErr error
-	if r.URL.Path == "/" || r.URL.Path == "/dashboard" {
-		snapshot, metricsErr = h.metrics.Current(r.Context())
-		if metricsErr != nil {
-			h.logger.Warn("collect dashboard metrics", "request_id", middleware.GetReqID(r.Context()), "error", metricsErr)
-		}
+	snapshot, metricsErr := h.metrics.Current(r.Context())
+	if metricsErr != nil && (r.URL.Path == "/" || r.URL.Path == "/dashboard") {
+		h.logger.Warn("collect dashboard metrics", "request_id", middleware.GetReqID(r.Context()), "error", metricsErr)
 	}
 	data := newPageData(r.URL.Path, snapshot, metricsErr)
 	switch r.URL.Path {
@@ -219,6 +215,10 @@ func (h *handler) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	data.CSRFToken = currentCSRFToken(r)
 	data.Version = h.version
+	if snapshot.System.UptimeSeconds > 0 {
+		data.UptimeSeconds = snapshot.System.UptimeSeconds
+		data.Uptime = formatUptime(snapshot.System.UptimeSeconds)
+	}
 	var contents bytes.Buffer
 	if err := h.templates.ExecuteTemplate(&contents, templateName, data); err != nil {
 		h.logger.Error("render page", "request_id", middleware.GetReqID(r.Context()), "template", templateName, "error", err)

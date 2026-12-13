@@ -15,6 +15,7 @@ import (
 
 	hearthdocker "hearthos/internal/docker"
 	"hearthos/internal/domain"
+	"hearthos/internal/settings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -49,7 +50,13 @@ func TestBuiltInApplicationInstallation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			settingsService, err := settings.New(dataDir, settings.Values{AllowedRoots: []string{dataDir}, RefreshInterval: time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			service.SetIntegrationSettings(settingsService)
 			params := testQBittorrentParams(t, dataDir)
+			params.WebUIPassword = "stage5 integration password"
 			if slug == PlexSlug {
 				params = testPlexParams(t, dataDir)
 			}
@@ -68,6 +75,13 @@ func TestBuiltInApplicationInstallation(t *testing.T) {
 			}
 			if item.State != StateInstalled {
 				t.Fatalf("installation state = %s", item.State)
+			}
+			if slug == QBittorrentSlug {
+				integration := settingsService.Get().QBittorrent
+				expectedURL := fmt.Sprintf("http://127.0.0.1:%d", params.WebPort)
+				if integration.URL != expectedURL || integration.Username != "admin" || integration.Password != params.WebUIPassword {
+					t.Fatalf("bootstrapped integration = %+v", integration)
+				}
 			}
 			container, err := service.Details(ctx, definition.ContainerName)
 			if err != nil {

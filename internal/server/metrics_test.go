@@ -102,6 +102,23 @@ func TestDashboardUsesMetricsAndExplicitEmptySummaries(t *testing.T) {
 	}
 }
 
+func TestSidebarShowsExactUptime(t *testing.T) {
+	handler := newMetricsTestHandler(t, metrics.NewFakeProvider(testMetricsSnapshot()))
+	response := performRequest(handler, http.MethodGet, "/applications")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	for _, expected := range []string{"data-server-uptime", `data-uptime-seconds="90060"`, "В сети · 1 дн. 1 ч. 1 мин."} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("sidebar does not contain %q", expected)
+		}
+	}
+	if strings.Contains(body, "12 дней") {
+		t.Errorf("sidebar still contains stale demo value %q", "12 дней")
+	}
+}
+
 func TestDashboardSurvivesMetricsFailure(t *testing.T) {
 	provider := metrics.NewFakeProvider()
 	provider.SetError(errors.New("provider offline"))

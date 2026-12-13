@@ -109,6 +109,17 @@ func TestQBittorrentWebAPI(t *testing.T) {
 	if err := client.Remove(ctx, hash, false); err != nil {
 		t.Fatal(err)
 	}
+	updatedPassword := password + " updated"
+	if err := client.SetWebUIPassword(ctx, updatedPassword); err != nil {
+		t.Fatal(err)
+	}
+	updatedClient, err := NewQBittorrent(Config{URL: endpoint, Username: "admin", Password: updatedPassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := updatedClient.List(ctx); err != nil {
+		t.Fatalf("list with updated WebUI password: %v", err)
+	}
 }
 
 func qbittorrentTestConfig(t *testing.T, password string) string {

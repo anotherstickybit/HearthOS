@@ -90,6 +90,69 @@ func TestQBittorrentAuthenticatesAndRetriesRequests(t *testing.T) {
 	}
 }
 
+func TestQBittorrentSetWebUIPassword(t *testing.T) {
+	var mu sync.Mutex
+	password := "temporary"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/auth/login" {
+			_ = r.ParseForm()
+			mu.Lock()
+			valid := r.FormValue("username") == "admin" && r.FormValue("password") == password
+			mu.Unlock()
+			if !valid {
+				_, _ = io.WriteString(w, "Fails.")
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "session", Path: "/"})
+			_, _ = io.WriteString(w, "Ok.")
+			return
+		}
+		cookie, err := r.Cookie("SID")
+		if err != nil || cookie.Value != "session" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v2/app/setPreferences":
+			_ = r.ParseForm()
+			var preferences map[string]string
+			if err := json.Unmarshal([]byte(r.FormValue("json")), &preferences); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			password = preferences["web_ui_password"]
+			mu.Unlock()
+		case "/api/v2/torrents/info":
+			_, _ = io.WriteString(w, "[]")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client, err := NewQBittorrent(Config{URL: server.URL, Username: "admin", Password: "temporary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetWebUIPassword(context.Background(), "new password"); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := NewQBittorrent(Config{URL: server.URL, Username: "admin", Password: "new password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := updated.List(context.Background()); err != nil {
+		t.Fatalf("queue with updated password: %v", err)
+	}
+	previous, err := NewQBittorrent(Config{URL: server.URL, Username: "admin", Password: "temporary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := previous.List(context.Background()); !errors.Is(err, ErrAuthentication) {
+		t.Fatalf("queue with previous password error = %v", err)
+	}
+}
+
 func TestQBittorrentTypedAuthenticationErrorDoesNotLeakPassword(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v2/auth/login" {

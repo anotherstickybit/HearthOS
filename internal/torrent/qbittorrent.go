@@ -156,6 +156,18 @@ func (client *QBittorrent) TransferInfo(ctx context.Context) (TransferInfo, erro
 	return TransferInfo{DownloadSpeed: response.DownloadSpeed, UploadSpeed: response.UploadSpeed, DownloadRateLimit: response.DownloadRateLimit, UploadRateLimit: response.UploadRateLimit}, nil
 }
 
+func (client *QBittorrent) SetWebUIPassword(ctx context.Context, password string) error {
+	if password == "" {
+		return fmt.Errorf("qBittorrent WebUI password is empty: %w", domain.ErrValidation)
+	}
+	preferences, err := json.Marshal(map[string]string{"web_ui_password": password})
+	if err != nil {
+		return fmt.Errorf("encode qBittorrent preferences: %w", err)
+	}
+	form := url.Values{"json": {string(preferences)}}
+	return client.request(ctx, http.MethodPost, "/api/v2/app/setPreferences", strings.NewReader(form.Encode()), "application/x-www-form-urlencoded", nil)
+}
+
 func (client *QBittorrent) SetSpeedLimits(ctx context.Context, download, upload int64) error {
 	for endpoint, limit := range map[string]string{"/api/v2/transfer/setDownloadLimit": strconv.FormatInt(download, 10), "/api/v2/transfer/setUploadLimit": strconv.FormatInt(upload, 10)} {
 		form := url.Values{"limit": {limit}}

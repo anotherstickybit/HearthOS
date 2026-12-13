@@ -100,6 +100,8 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("initialize settings: %w", err)
 	}
+	applicationService.SetIntegrationSettings(settingsService)
+	applicationService.SetQBittorrentBootstrapHost(environmentDefault("HEARTHOS_QBITTORRENT_BOOTSTRAP_HOST", "127.0.0.1"))
 	currentSettings := settingsService.Get()
 	fileService, err := files.New(currentSettings.AllowedRoots, cfg.Files.MaxUploadBytes)
 	if err != nil {

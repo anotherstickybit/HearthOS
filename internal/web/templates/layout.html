@@ -32,7 +32,7 @@
             </div>
             {{template "navigation" .}}
             <div class="sidebar__status">
-                <div class="server-status"><span class="status-dot"></span><div><strong>Домашний сервер</strong><span>В сети · 12 дней</span></div></div>
+                <div class="server-status"><span class="status-dot"></span><div><strong>Домашний сервер</strong><span data-server-uptime data-uptime-seconds="{{.UptimeSeconds}}">В сети{{if gt .UptimeSeconds 0}} · {{.Uptime}}{{end}}</span></div></div>
                 <span class="version">HearthOS {{.Version}}</span>
             </div>
         </aside>

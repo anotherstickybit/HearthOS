@@ -41,7 +41,7 @@ func TestFormatBytes(t *testing.T) {
 }
 
 func TestFormatUptime(t *testing.T) {
-	if got := formatUptime(90060); got != "1 дн. 1 ч." {
+	if got := formatUptime(90060); got != "1 дн. 1 ч. 1 мин." {
 		t.Errorf("day uptime = %q", got)
 	}
 	if got := formatUptime(3660); got != "1 ч. 1 мин." {

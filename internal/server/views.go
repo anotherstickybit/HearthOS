@@ -20,6 +20,8 @@ import (
 type pageData struct {
 	Title                string
 	Version              string
+	Uptime               string
+	UptimeSeconds        uint64
 	Description          string
 	ActivePath           string
 	ContentTemplate      string
@@ -488,6 +490,7 @@ func newInstallationViews(service *apps.Service, setupSlug string) []installatio
 			params, _ = service.Defaults(slug)
 		}
 		params.ClaimToken = ""
+		params.WebUIPassword = ""
 		status, tone := installationStatus(item.State)
 		views = append(views, installationView{
 			Slug:          slug,
@@ -752,7 +755,7 @@ func formatUptime(seconds uint64) string {
 	hours := duration % (24 * time.Hour) / time.Hour
 	minutes := duration % time.Hour / time.Minute
 	if days > 0 {
-		return fmt.Sprintf("%d дн. %d ч.", days, hours)
+		return fmt.Sprintf("%d дн. %d ч. %d мин.", days, hours, minutes)
 	}
 	if hours > 0 {
 		return fmt.Sprintf("%d ч. %d мин.", hours, minutes)

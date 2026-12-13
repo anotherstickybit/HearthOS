@@ -244,12 +244,7 @@ document.addEventListener('alpine:init', () => {
             return `${this.decimal(value / (1024 * 1024))} МБ/с`;
         },
         uptime(seconds) {
-            const days = Math.floor(seconds / 86400);
-            const hours = Math.floor((seconds % 86400) / 3600);
-            const minutes = Math.floor((seconds % 3600) / 60);
-            if (days > 0) return `${days} дн. ${hours} ч.`;
-            if (hours > 0) return `${hours} ч. ${minutes} мин.`;
-            return `${minutes} мин.`;
+            return formatUptimeText(seconds);
         },
     }));
 
@@ -378,3 +373,40 @@ document.body.addEventListener('htmx:responseError', () => {
         detail: { message: 'Не удалось загрузить раздел. Попробуйте ещё раз.', tone: 'danger' },
     }));
 });
+
+function formatUptimeText(seconds) {
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    if (days > 0) return `${days} дн. ${hours} ч. ${minutes} мин.`;
+    if (hours > 0) return `${hours} ч. ${minutes} мин.`;
+    return `${minutes} мин.`;
+}
+
+function initSidebarUptime() {
+    const element = document.querySelector('[data-server-uptime]');
+    if (!element) return;
+    let seconds = Number.parseInt(element.dataset.uptimeSeconds || '0', 10);
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    const render = () => {
+        element.textContent = `В сети · ${formatUptimeText(seconds)}`;
+    };
+    const sync = async () => {
+        try {
+            const response = await fetch('/api/metrics', { cache: 'no-store' });
+            if (!response.ok) return;
+            const snapshot = await response.json();
+            const uptime = snapshot?.system?.uptime_seconds;
+            if (Number.isFinite(uptime) && uptime > 0) {
+                seconds = Math.floor(uptime);
+                render();
+            }
+        } catch (_) {
+            // Keep the last known value when metrics are temporarily unavailable.
+        }
+    };
+    render();
+    setInterval(sync, 60000);
+}
+
+document.addEventListener('DOMContentLoaded', initSidebarUptime);

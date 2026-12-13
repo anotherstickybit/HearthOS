@@ -27,6 +27,7 @@ type fakeCompose struct {
 	upHealth       string
 	unhealthyImage string
 	noCreate       bool
+	afterUp        func()
 }
 
 func (compose *fakeCompose) Up(_ context.Context, project, file string) error {
@@ -72,6 +73,9 @@ func (compose *fakeCompose) Up(_ context.Context, project, file string) error {
 		Health:  health,
 		Image:   image,
 	})
+	if compose.afterUp != nil {
+		compose.afterUp()
+	}
 	return nil
 }
 

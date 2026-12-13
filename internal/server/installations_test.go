@@ -46,19 +46,20 @@ func TestInstallationAPIAndForms(t *testing.T) {
 	}
 
 	response := performRequest(handler, http.MethodGet, "/applications?setup=plex")
-	for _, expected := range []string{"id=\"setup-qbittorrent\"", "id=\"setup-plex\"", "lscr.io/linuxserver/qbittorrent:5.1.4", "lscr.io/linuxserver/plex:1.42.1", "Plex claim token"} {
+	for _, expected := range []string{"id=\"setup-qbittorrent\"", "id=\"setup-plex\"", "lscr.io/linuxserver/qbittorrent:5.1.4", "lscr.io/linuxserver/plex:1.42.1", "Plex claim token", "name=\"webui_password\""} {
 		if !strings.Contains(response.Body.String(), expected) {
 			t.Errorf("setup page does not contain %q", expected)
 		}
 	}
 
 	params := apps.InstallParams{
-		WebPort:      serverFreePort(t),
-		TorrentPort:  serverFreePort(t),
-		PUID:         1000,
-		PGID:         1000,
-		DownloadPath: filepath.Join(serviceDataDir(t, service), "downloads"),
-		ClaimToken:   "do-not-return",
+		WebPort:       serverFreePort(t),
+		TorrentPort:   serverFreePort(t),
+		PUID:          1000,
+		PGID:          1000,
+		DownloadPath:  filepath.Join(serviceDataDir(t, service), "downloads"),
+		ClaimToken:    "do-not-return",
+		WebUIPassword: "do-not-return-qbittorrent",
 	}
 	body, err := json.Marshal(params)
 	if err != nil {
@@ -71,13 +72,18 @@ func TestInstallationAPIAndForms(t *testing.T) {
 	if response.Code != http.StatusCreated {
 		t.Fatalf("install status = %d, body = %s", response.Code, response.Body.String())
 	}
-	if strings.Contains(response.Body.String(), params.ClaimToken) {
-		t.Fatal("API response leaked claim token")
+	for _, secret := range []string{params.ClaimToken, params.WebUIPassword} {
+		if strings.Contains(response.Body.String(), secret) {
+			t.Fatal("API response leaked an installation secret")
+		}
 	}
 
 	response = performRequest(handler, http.MethodGet, "/api/v1/installations/qbittorrent")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"state":"installed"`) {
 		t.Fatalf("installation status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), params.WebUIPassword) {
+		t.Fatal("installation status leaked the qBittorrent password")
 	}
 	marker := filepath.Join(params.DownloadPath, "keep.txt")
 	if err := os.WriteFile(marker, []byte("keep"), 0o600); err != nil {

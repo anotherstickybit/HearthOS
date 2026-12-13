@@ -14,6 +14,7 @@ import (
 
 	"hearthos/internal/docker"
 	"hearthos/internal/domain"
+	"hearthos/internal/settings"
 )
 
 type Action string
@@ -25,18 +26,27 @@ const (
 	ActionRemove  Action = "remove"
 )
 
+type IntegrationSettings interface {
+	Get() settings.Values
+	UpdateIntegrations(qbittorrent, plex settings.Integration) error
+}
+
 type Service struct {
-	client              docker.Client
-	compose             Compose
-	dataDir             string
-	hostDataDir         string
-	hostMediaDir        string
-	architecture        string
-	updateHealthTimeout time.Duration
-	updatePollInterval  time.Duration
-	operationMu         sync.Mutex
-	installationMu      sync.RWMutex
-	installations       map[string]Installation
+	client                  docker.Client
+	compose                 Compose
+	dataDir                 string
+	hostDataDir             string
+	hostMediaDir            string
+	architecture            string
+	integrationSettings     IntegrationSettings
+	qbittorrentHost         string
+	qbittorrentTimeout      time.Duration
+	qbittorrentPollInterval time.Duration
+	updateHealthTimeout     time.Duration
+	updatePollInterval      time.Duration
+	operationMu             sync.Mutex
+	installationMu          sync.RWMutex
+	installations           map[string]Installation
 }
 
 func NewService(client docker.Client) *Service {
@@ -111,6 +121,14 @@ func (service *Service) recoverInterruptedInstallation(item Installation) {
 func (service *Service) SetHostPaths(dataDir, mediaDir string) {
 	service.hostDataDir = strings.TrimSpace(dataDir)
 	service.hostMediaDir = strings.TrimSpace(mediaDir)
+}
+
+func (service *Service) SetIntegrationSettings(integrations IntegrationSettings) {
+	service.integrationSettings = integrations
+}
+
+func (service *Service) SetQBittorrentBootstrapHost(host string) {
+	service.qbittorrentHost = strings.TrimSpace(host)
 }
 
 func (service *Service) List(ctx context.Context) ([]docker.Container, error) {

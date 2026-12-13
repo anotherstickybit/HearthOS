@@ -21,6 +21,7 @@
                 <div class="form-grid">
                     <label class="field"><span>Веб-порт</span><input name="web_port" type="number" min="1" max="65535" value="{{.Params.WebPort}}" required><small>Интерфейс qBittorrent</small></label>
                     <label class="field"><span>Порт торрентов</span><input name="torrent_port" type="number" min="1" max="65535" value="{{.Params.TorrentPort}}" required><small>Один порт для TCP и UDP</small></label>
+                    <label class="field field--wide"><span>Пароль qBittorrent WebUI</span><input name="webui_password" type="password" autocomplete="new-password" required><small>Будет задан пользователю admin и сохранён для подключения HearthOS</small></label>
                     <label class="field field--wide"><span>Каталог загрузок</span><input name="download_path" type="text" value="{{.Params.DownloadPath}}" required><small>Абсолютный путь; каталог будет создан при необходимости</small></label>
                     <label class="field"><span>PUID</span><input name="puid" type="number" min="0" max="65534" value="{{.Params.PUID}}" required></label>
                     <label class="field"><span>PGID</span><input name="pgid" type="number" min="0" max="65534" value="{{.Params.PGID}}" required></label>

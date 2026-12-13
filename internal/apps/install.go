@@ -59,6 +59,7 @@ type InstallParams struct {
 	TranscodePath string `json:"transcode_path,omitempty"`
 	MediaPath     string `json:"media_path,omitempty"`
 	ClaimToken    string `json:"claim_token,omitempty"`
+	WebUIPassword string `json:"webui_password,omitempty"`
 }
 
 type Installation struct {
@@ -163,6 +164,7 @@ func (service *Service) Installations() []Installation {
 	defer service.installationMu.RUnlock()
 	items := make([]Installation, 0, len(service.installations))
 	for _, item := range service.installations {
+		item.Params.WebUIPassword = ""
 		items = append(items, item)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Slug < items[j].Slug })
@@ -180,6 +182,7 @@ func (service *Service) Installation(slug string) (Installation, error) {
 		item = Installation{Slug: slug, State: StateNotInstalled}
 	}
 	item.Params.ClaimToken = ""
+	item.Params.WebUIPassword = ""
 	return item, nil
 }
 
@@ -269,6 +272,16 @@ func (service *Service) Install(ctx context.Context, slug string, params Install
 		}
 		return service.cleanupFailedInstallation(ctx, item, publicError(definition.Name+" не запустился. Неполный проект очищен.", composeError(err)))
 	}
+	if slug == QBittorrentSlug && service.integrationSettings != nil {
+		item.Message = "Настройка подключения и проверка очереди qBittorrent"
+		item.UpdatedAt = time.Now().UTC()
+		if err := service.saveInstallation(item); err != nil {
+			return service.cleanupFailedInstallation(ctx, item, fmt.Errorf("save connection setup state: %w", err))
+		}
+		if err := service.configureQBittorrent(ctx, params); err != nil {
+			return service.cleanupFailedInstallation(ctx, item, publicError("Не удалось автоматически настроить подключение qBittorrent. Повторите установку; для существующей конфигурации укажите текущий пароль.", err))
+		}
+	}
 
 	item.State = StateInstalled
 	item.Message = definition.Name + " установлен и запущен"
@@ -277,6 +290,7 @@ func (service *Service) Install(ctx context.Context, slug string, params Install
 		return service.cleanupFailedInstallation(ctx, item, publicError("Не удалось сохранить состояние установки", err))
 	}
 	item.Params.ClaimToken = ""
+	item.Params.WebUIPassword = ""
 	return item, nil
 }
 
@@ -403,6 +417,7 @@ func (service *Service) DeleteData(ctx context.Context, slug string, options Del
 
 func (service *Service) failInstallation(item Installation, cause error) (Installation, error) {
 	item.State = StateFailed
+	item.Params.WebUIPassword = ""
 	item.UpdatedAt = time.Now().UTC()
 	var public *userError
 	if errors.As(cause, &public) {
@@ -440,6 +455,9 @@ func (service *Service) validateInstallParams(ctx context.Context, slug string, 
 	if slug == QBittorrentSlug {
 		if params.DownloadPath == "" {
 			return params, publicError("Укажите каталог загрузок", domain.ErrValidation)
+		}
+		if service.integrationSettings != nil && params.WebUIPassword == "" {
+			return params, publicError("Укажите пароль qBittorrent WebUI", domain.ErrValidation)
 		}
 		ports = append(ports,
 			portBinding{port: params.TorrentPort, protocol: "tcp", name: "порт торрентов TCP"},
@@ -645,6 +663,7 @@ func (service *Service) imageArchitecture() string {
 }
 
 func (service *Service) saveInstallation(item Installation) error {
+	item.Params.WebUIPassword = ""
 	contents, err := json.MarshalIndent(item, "", "  ")
 	if err != nil {
 		return err
