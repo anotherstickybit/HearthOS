@@ -23,7 +23,9 @@ import (
 const statsConcurrency = 4
 
 type SDKClient struct {
-	client *mobyclient.Client
+	client      *mobyclient.Client
+	statsMu     sync.Mutex
+	previousCPU map[string]container.CPUStats
 }
 
 func New() (*SDKClient, error) {
@@ -31,7 +33,7 @@ func New() (*SDKClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create Docker client: %w", err)
 	}
-	return &SDKClient{client: client}, nil
+	return &SDKClient{client: client, previousCPU: make(map[string]container.CPUStats)}, nil
 }
 
 func (client *SDKClient) Close() error {
@@ -73,6 +75,7 @@ func (client *SDKClient) List(ctx context.Context) ([]Container, error) {
 		}()
 	}
 	wait.Wait()
+	client.retainCPUSamples(containers)
 	return containers, nil
 }
 
@@ -159,7 +162,7 @@ func (client *SDKClient) ImagePlatformAvailable(ctx context.Context, image, arch
 }
 
 func (client *SDKClient) stats(ctx context.Context, id string) (ResourceSummary, error) {
-	result, err := client.client.ContainerStats(ctx, id, mobyclient.ContainerStatsOptions{IncludePreviousSample: true})
+	result, err := client.client.ContainerStats(ctx, id, mobyclient.ContainerStatsOptions{})
 	if err != nil {
 		return ResourceSummary{}, translateError(err)
 	}
@@ -168,11 +171,23 @@ func (client *SDKClient) stats(ctx context.Context, id string) (ResourceSummary,
 	if err := json.NewDecoder(result.Body).Decode(&stats); err != nil {
 		return ResourceSummary{}, translateError(err)
 	}
+	client.statsMu.Lock()
+	previous, hasPrevious := client.previousCPU[id]
+	if client.previousCPU == nil {
+		client.previousCPU = make(map[string]container.CPUStats)
+	}
+	client.previousCPU[id] = stats.CPUStats
+	client.statsMu.Unlock()
+	cpu := 0.0
+	available := false
+	if hasPrevious {
+		stats.PreCPUStats = previous
+		cpu, available = calculateCPUPercent(stats)
+	}
 	memory := stats.MemoryStats.Usage
 	if inactive := stats.MemoryStats.Stats["inactive_file"]; inactive > 0 && inactive < memory {
 		memory -= inactive
 	}
-	cpu, available := calculateCPUPercent(stats)
 	return ResourceSummary{
 		Available:        true,
 		CPUAvailable:     available,
@@ -180,6 +195,22 @@ func (client *SDKClient) stats(ctx context.Context, id string) (ResourceSummary,
 		MemoryBytes:      memory,
 		MemoryLimitBytes: stats.MemoryStats.Limit,
 	}, nil
+}
+
+func (client *SDKClient) retainCPUSamples(containers []Container) {
+	running := make(map[string]struct{}, len(containers))
+	for _, item := range containers {
+		if item.State == string(container.StateRunning) {
+			running[item.ID] = struct{}{}
+		}
+	}
+	client.statsMu.Lock()
+	defer client.statsMu.Unlock()
+	for id := range client.previousCPU {
+		if _, ok := running[id]; !ok {
+			delete(client.previousCPU, id)
+		}
+	}
 }
 
 func calculateCPUPercent(stats container.StatsResponse) (float64, bool) {

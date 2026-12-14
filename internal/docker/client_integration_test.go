@@ -89,6 +89,14 @@ func TestDockerApplicationManager(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create HTTP handler: %v", err)
 	}
+	pageRequest := httptest.NewRequest(http.MethodGet, "/applications", nil)
+	pageResponse := httptest.NewRecorder()
+	pageStarted := time.Now()
+	handler.ServeHTTP(pageResponse, pageRequest)
+	if pageResponse.Code != http.StatusOK || !strings.Contains(pageResponse.Body.String(), fmt.Sprintf("hearthos-stage4-managed-%d", suffix)) {
+		t.Fatalf("applications page status = %d, body = %s", pageResponse.Code, pageResponse.Body.String())
+	}
+	t.Logf("applications page rendered with real Docker in %s", time.Since(pageStarted))
 	for _, action := range []apps.Action{apps.ActionStart, apps.ActionStop, apps.ActionRestart, apps.ActionRemove} {
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/applications/"+external.GetContainerID()+"/actions/"+string(action), nil)
 		response := httptest.NewRecorder()
