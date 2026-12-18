@@ -42,4 +42,4 @@ systemctl enable hearthos.service
 systemctl restart hearthos.service
 systemctl is-active --quiet hearthos.service
 
-echo "HearthOS is active on http://127.0.0.1:8080. Complete setup through an SSH tunnel before exposing it on the LAN."
+echo "HearthOS is active and listening on 0.0.0.0:8080 (all interfaces). Complete the setup wizard from a device on the LAN at http://PI_HOST:8080."
