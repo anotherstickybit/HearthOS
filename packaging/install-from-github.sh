@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Show the HearthOS wordmark when this installer runs in a terminal.
+if [[ -t 1 ]]; then
+    printf '\033[1;32m'
+fi
+cat <<'EOF'
+ _   _                 _   _      ___  ____
+| | | | ___  __ _ _ __| |_| |__  / _ \/ ___|
+| |_| |/ _ \/ _` | '__| __| '_ \| | | \___ \
+|  _  |  __/ (_| | |  | |_| | | | |_| |___) |
+|_| |_|\___|\__,_|_|   \__|_| |_|\___/|____/
+EOF
+if [[ -t 1 ]]; then
+    printf '\033[0m'
+fi
+echo
+echo "Your home. Your data."
+
 repository="${HEARTHOS_GITHUB_REPOSITORY:-anotherstickybit/HearthOs}"
 version="${1:-latest}"
 
@@ -45,6 +62,9 @@ if [[ "$version" == "latest" ]]; then
         exit 1
     fi
 fi
+
+echo "Version: ${version}"
+echo
 
 archive_version="${version#v}"
 archive="hearthos-${archive_version}-linux-arm64.tar.gz"
