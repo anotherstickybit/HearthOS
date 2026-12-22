@@ -81,6 +81,10 @@ tar -xzf "${work_dir}/${archive}" -C "$work_dir"
 
 if (( EUID == 0 )); then
     "${work_dir}/${release_dir}/install.sh"
+elif [[ -n "${HEARTHOS_MEDIA_PATH:-}" ]]; then
+    # sudo strips the environment by default; pass the media path through so the
+    # installer can use it instead of prompting.
+    sudo env HEARTHOS_MEDIA_PATH="$HEARTHOS_MEDIA_PATH" "${work_dir}/${release_dir}/install.sh"
 else
     sudo "${work_dir}/${release_dir}/install.sh"
 fi
