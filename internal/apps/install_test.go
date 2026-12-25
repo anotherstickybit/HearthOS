@@ -195,6 +195,7 @@ func TestPlexInstallRedactsClaimAndDeletesCustomPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service.checkPort = allPortsAvailable
 	params := testPlexParams(t, dataDir)
 	params.ClaimToken = "secret-claim"
 	item, err := service.Install(context.Background(), PlexSlug, params)
@@ -212,10 +213,13 @@ func TestPlexInstallRedactsClaimAndDeletesCustomPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{PlexImage, "PLEX_CLAIM: secret-claim", params.ConfigPath + ":/config", params.TranscodePath + ":/transcode", params.MediaPath + ":" + params.MediaPath + ":ro"} {
+	for _, expected := range []string{PlexImage, "network_mode: host", "PLEX_CLAIM: secret-claim", params.ConfigPath + ":/config", params.TranscodePath + ":/transcode", params.MediaPath + ":" + params.MediaPath + ":ro"} {
 		if !strings.Contains(string(contents), expected) {
 			t.Errorf("Plex Compose file does not contain %q", expected)
 		}
+	}
+	if strings.Contains(string(contents), "ports:") {
+		t.Error("Plex Compose file publishes ports in host network mode")
 	}
 	if err := service.Uninstall(context.Background(), PlexSlug); err != nil {
 		t.Fatal(err)
@@ -229,6 +233,72 @@ func TestPlexInstallRedactsClaimAndDeletesCustomPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestPlexHostNetworkPorts(t *testing.T) {
+	t.Run("custom web port", func(t *testing.T) {
+		service, compose, _ := newInstallTestService(t)
+		service.checkPort = allPortsAvailable
+		params := testPlexParams(t, service.dataDir)
+		params.WebPort = 32500
+		if _, err := service.Install(context.Background(), PlexSlug, params); !errors.Is(err, domain.ErrValidation) || compose.count("up") != 0 {
+			t.Fatalf("error = %v, up calls = %d", err, compose.count("up"))
+		}
+	})
+
+	t.Run("occupied port", func(t *testing.T) {
+		service, compose, _ := newInstallTestService(t)
+		service.checkPort = func(_ context.Context, port int, _ string) error {
+			if port == PlexPort {
+				return errors.New("address already in use")
+			}
+			return nil
+		}
+		if _, err := service.Install(context.Background(), PlexSlug, testPlexParams(t, service.dataDir)); !errors.Is(err, domain.ErrConflict) || compose.count("up") != 0 {
+			t.Fatalf("error = %v, up calls = %d", err, compose.count("up"))
+		}
+	})
+
+	t.Run("reinstall drops legacy bridge ports", func(t *testing.T) {
+		service, _, _ := newInstallTestService(t)
+		service.checkPort = allPortsAvailable
+		params := testPlexParams(t, service.dataDir)
+		params.WebPort, params.DiscoveryPort, params.DLNAPort = PlexPort, 32410, 32469
+		item, err := service.Install(context.Background(), PlexSlug, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item.Params.WebPort != PlexPort || plexUsesBridge(item.Params) || item.Params.DLNAPort != 0 {
+			t.Fatalf("params = %+v", item.Params)
+		}
+	})
+}
+
+func TestPlexUpdateKeepsLegacyBridgeNetwork(t *testing.T) {
+	service, _, client := newInstallTestService(t)
+	params := testPlexParams(t, service.dataDir)
+	params.WebPort, params.DiscoveryPort, params.DLNAPort = 32500, 32510, 32569
+	definition := definitions[PlexSlug]
+	if err := service.saveInstallation(Installation{Slug: PlexSlug, State: StateInstalled, Image: PlexImage, Project: definition.Project, Params: params}); err != nil {
+		t.Fatal(err)
+	}
+	composePath := filepath.Join(service.appDir(PlexSlug), "compose.yaml")
+	if err := os.WriteFile(composePath, []byte("services: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client.PutContainer(docker.Container{ID: "plex-id", Name: definition.ContainerName, Slug: PlexSlug, Project: definition.Project, State: "running", Image: PlexImage})
+	if _, err := service.Update(context.Background(), PlexSlug, "lscr.io/linuxserver/plex:1.42.2"); err != nil {
+		t.Fatal(err)
+	}
+	contents, err := os.ReadFile(composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(contents), "32500:32400/tcp") || strings.Contains(string(contents), "network_mode") {
+		t.Fatalf("update changed the legacy network:\n%s", contents)
+	}
+}
+
+func allPortsAvailable(context.Context, int, string) error { return nil }
 
 func TestInstallValidationAndImageFailures(t *testing.T) {
 	t.Run("relative path", func(t *testing.T) {
@@ -322,12 +392,13 @@ func TestInstallFailuresCleanupPartialProjects(t *testing.T) {
 
 func TestReservedPortsAndExternalProjectProtection(t *testing.T) {
 	service, compose, client := newInstallTestService(t)
+	service.checkPort = allPortsAvailable
 	params := testQBittorrentParams(t, service.dataDir)
+	params.WebPort = PlexPort
 	if _, err := service.Install(context.Background(), QBittorrentSlug, params); err != nil {
 		t.Fatal(err)
 	}
 	plexParams := testPlexParams(t, service.dataDir)
-	plexParams.WebPort = params.WebPort
 	if _, err := service.Install(context.Background(), PlexSlug, plexParams); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("reserved port error = %v", err)
 	}
@@ -391,65 +462,12 @@ func testQBittorrentParams(t *testing.T, dataDir string) InstallParams {
 func testPlexParams(t *testing.T, dataDir string) InstallParams {
 	t.Helper()
 	return InstallParams{
-		WebPort:       freePort(t, "tcp"),
-		DiscoveryPort: freePortBlock(t, "udp", 4),
-		DLNAPort:      freeDLNAPort(t),
 		PUID:          1000,
 		PGID:          1000,
 		ConfigPath:    filepath.Join(dataDir, "plex-config"),
 		TranscodePath: filepath.Join(dataDir, "plex-transcode"),
 		MediaPath:     filepath.Join(dataDir, "media"),
 	}
-}
-
-func freeDLNAPort(t *testing.T) int {
-	t.Helper()
-	for attempt := 0; attempt < 20; attempt++ {
-		port := freePort(t, "tcp")
-		if port > 65533 {
-			continue
-		}
-		udpOne, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port+1)))
-		if err != nil {
-			continue
-		}
-		udpTwo, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port+2)))
-		_ = udpOne.Close()
-		if err == nil {
-			_ = udpTwo.Close()
-			return port
-		}
-	}
-	t.Fatal("no free DLNA port block")
-	return 0
-}
-
-func freePortBlock(t *testing.T, protocol string, count int) int {
-	t.Helper()
-	for attempt := 0; attempt < 50; attempt++ {
-		start := freePort(t, protocol)
-		if start > 65536-count {
-			continue
-		}
-		listeners := make([]net.PacketConn, 0, count)
-		available := true
-		for port := start; port < start+count; port++ {
-			listener, err := (&net.ListenConfig{}).ListenPacket(context.Background(), protocol, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-			if err != nil {
-				available = false
-				break
-			}
-			listeners = append(listeners, listener)
-		}
-		for _, listener := range listeners {
-			_ = listener.Close()
-		}
-		if available {
-			return start
-		}
-	}
-	t.Fatalf("no free %s port block of %d", protocol, count)
-	return 0
 }
 
 func freePort(t *testing.T, protocol string) int {

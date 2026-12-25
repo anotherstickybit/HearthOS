@@ -51,6 +51,11 @@ func TestInstallationAPIAndForms(t *testing.T) {
 			t.Errorf("setup page does not contain %q", expected)
 		}
 	}
+	for _, removed := range []string{"name=\"discovery_port\"", "name=\"dlna_port\""} {
+		if strings.Contains(response.Body.String(), removed) {
+			t.Errorf("setup page still contains %q", removed)
+		}
+	}
 
 	params := apps.InstallParams{
 		WebPort:       serverFreePort(t),
