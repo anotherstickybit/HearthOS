@@ -27,7 +27,23 @@ const (
 
 	QBittorrentImage = "lscr.io/linuxserver/qbittorrent:5.1.4"
 	PlexImage        = "lscr.io/linuxserver/plex:1.42.1"
+
+	// PlexPort is fixed because Plex runs on the host network.
+	PlexPort = 32400
 )
+
+// plexHostPorts are the ports Plex listens on in host network mode. The shared
+// multicast ports (1900 and 5353) are omitted: other services such as Avahi
+// can use them at the same time.
+var plexHostPorts = []portBinding{
+	{port: PlexPort, protocol: "tcp", name: "веб-порт Plex"},
+	{port: 32401, protocol: "tcp", name: "внутренний порт Plex"},
+	{port: 32469, protocol: "tcp", name: "порт DLNA"},
+	{port: 32410, protocol: "udp", name: "порт обнаружения Plex"},
+	{port: 32412, protocol: "udp", name: "порт обнаружения Plex"},
+	{port: 32413, protocol: "udp", name: "порт обнаружения Plex"},
+	{port: 32414, protocol: "udp", name: "порт обнаружения Plex"},
+}
 
 type InstallationState string
 
@@ -48,8 +64,10 @@ type Definition struct {
 }
 
 type InstallParams struct {
-	WebPort       int    `json:"web_port"`
-	TorrentPort   int    `json:"torrent_port,omitempty"`
+	WebPort     int `json:"web_port"`
+	TorrentPort int `json:"torrent_port,omitempty"`
+	// DiscoveryPort and DLNAPort are only set for Plex installations created
+	// before host networking; they keep their bridge port mappings on update.
 	DiscoveryPort int    `json:"discovery_port,omitempty"`
 	DLNAPort      int    `json:"dlna_port,omitempty"`
 	PUID          int    `json:"puid"`
@@ -141,7 +159,7 @@ func (service *Service) Defaults(slug string) (InstallParams, error) {
 		return InstallParams{}, fmt.Errorf("resolve data directory: %w", err)
 	}
 	params := InstallParams{
-		WebPort: 32400,
+		WebPort: PlexPort,
 		PUID:    os.Getuid(),
 		PGID:    os.Getgid(),
 	}
@@ -150,8 +168,6 @@ func (service *Service) Defaults(slug string) (InstallParams, error) {
 		params.TorrentPort = 56881
 		params.DownloadPath = filepath.Join(absoluteDataDir, "downloads")
 	} else {
-		params.DiscoveryPort = 32410
-		params.DLNAPort = 32469
 		params.ConfigPath = filepath.Join(absoluteDataDir, "apps", PlexSlug, "config")
 		params.TranscodePath = filepath.Join(absoluteDataDir, "apps", PlexSlug, "transcode")
 		params.MediaPath = filepath.Join(absoluteDataDir, "media")
@@ -451,7 +467,7 @@ func (service *Service) validateInstallParams(ctx context.Context, slug string, 
 	if params.PUID < 0 || params.PUID > 65534 || params.PGID < 0 || params.PGID > 65534 {
 		return params, publicError("PUID и PGID должны быть в диапазоне от 0 до 65534", domain.ErrValidation)
 	}
-	ports := []portBinding{{port: params.WebPort, protocol: "tcp", name: "веб-порт"}}
+	var ports []portBinding
 	if slug == QBittorrentSlug {
 		if params.DownloadPath == "" {
 			return params, publicError("Укажите каталог загрузок", domain.ErrValidation)
@@ -460,6 +476,7 @@ func (service *Service) validateInstallParams(ctx context.Context, slug string, 
 			return params, publicError("Укажите пароль qBittorrent WebUI", domain.ErrValidation)
 		}
 		ports = append(ports,
+			portBinding{port: params.WebPort, protocol: "tcp", name: "веб-порт"},
 			portBinding{port: params.TorrentPort, protocol: "tcp", name: "порт торрентов TCP"},
 			portBinding{port: params.TorrentPort, protocol: "udp", name: "порт торрентов UDP"},
 		)
@@ -473,18 +490,13 @@ func (service *Service) validateInstallParams(ctx context.Context, slug string, 
 		if params.ConfigPath == "" || params.TranscodePath == "" || params.MediaPath == "" {
 			return params, publicError("Укажите каталоги конфигурации, транскодирования и медиатеки", domain.ErrValidation)
 		}
-		if params.DiscoveryPort > 65532 || params.DLNAPort > 65533 {
-			return params, publicError("Порт обнаружения Plex должен быть не больше 65532, а порт DLNA — не больше 65533", domain.ErrValidation)
+		if params.WebPort != 0 && params.WebPort != PlexPort {
+			return params, publicError(fmt.Sprintf("Plex использует сеть хоста, поэтому веб-порт должен быть %d", PlexPort), domain.ErrValidation)
 		}
-		ports = append(ports,
-			portBinding{port: params.DiscoveryPort, protocol: "udp", name: "порт обнаружения Plex"},
-			portBinding{port: params.DiscoveryPort + 1, protocol: "udp", name: "порт Plex 32412"},
-			portBinding{port: params.DiscoveryPort + 2, protocol: "udp", name: "порт Plex 32413"},
-			portBinding{port: params.DiscoveryPort + 3, protocol: "udp", name: "порт Plex 32414"},
-			portBinding{port: params.DLNAPort, protocol: "tcp", name: "порт DLNA"},
-			portBinding{port: params.DLNAPort + 1, protocol: "udp", name: "порт DLNA UDP"},
-			portBinding{port: params.DLNAPort + 2, protocol: "udp", name: "порт Bonjour UDP"},
-		)
+		params.WebPort = PlexPort
+		params.DiscoveryPort = 0
+		params.DLNAPort = 0
+		ports = append(ports, plexHostPorts...)
 		for _, item := range []struct {
 			path     string
 			writable bool
@@ -507,7 +519,7 @@ func (service *Service) validateInstallParams(ctx context.Context, slug string, 
 			return params, publicError("Порт "+key+" указан более одного раза", domain.ErrValidation)
 		}
 		seenPorts[key] = true
-		if err := checkPortAvailable(ctx, binding.port, binding.protocol); err != nil {
+		if err := service.checkPort(ctx, binding.port, binding.protocol); err != nil {
 			return params, publicError("Порт "+binding.name+" "+strconv.Itoa(binding.port)+" уже занят", errors.Join(domain.ErrConflict, err))
 		}
 	}
@@ -560,10 +572,23 @@ func installationPorts(slug string, params InstallParams) map[string][]int {
 	if slug == QBittorrentSlug {
 		return map[string][]int{"tcp": {params.WebPort, params.TorrentPort}, "udp": {params.TorrentPort}}
 	}
+	if !plexUsesBridge(params) {
+		ports := make(map[string][]int)
+		for _, binding := range plexHostPorts {
+			ports[binding.protocol] = append(ports[binding.protocol], binding.port)
+		}
+		return ports
+	}
 	return map[string][]int{
 		"tcp": {params.WebPort, params.DLNAPort},
 		"udp": {params.DiscoveryPort, params.DiscoveryPort + 1, params.DiscoveryPort + 2, params.DiscoveryPort + 3, params.DLNAPort + 1, params.DLNAPort + 2},
 	}
+}
+
+// plexUsesBridge reports whether the parameters belong to an installation
+// created before Plex moved to the host network.
+func plexUsesBridge(params InstallParams) bool {
+	return params.DiscoveryPort != 0
 }
 
 func (service *Service) prepareDirectory(path string, writable bool) error {
@@ -755,32 +780,39 @@ func (service *Service) renderCompose(definition Definition, params InstallParam
 			service.composePath(params.TranscodePath)+":/transcode",
 			service.composePath(params.MediaPath)+":"+params.MediaPath+":ro",
 		)
-		ports = append(ports,
-			fmt.Sprintf("%d:32400/tcp", params.WebPort),
-			fmt.Sprintf("%d:32410/udp", params.DiscoveryPort),
-			fmt.Sprintf("%d:32412/udp", params.DiscoveryPort+1),
-			fmt.Sprintf("%d:32413/udp", params.DiscoveryPort+2),
-			fmt.Sprintf("%d:32414/udp", params.DiscoveryPort+3),
-			fmt.Sprintf("%d:32469/tcp", params.DLNAPort),
-			fmt.Sprintf("%d:1900/udp", params.DLNAPort+1),
-			fmt.Sprintf("%d:5353/udp", params.DLNAPort+2),
-		)
+		if plexUsesBridge(params) {
+			ports = append(ports,
+				fmt.Sprintf("%d:32400/tcp", params.WebPort),
+				fmt.Sprintf("%d:32410/udp", params.DiscoveryPort),
+				fmt.Sprintf("%d:32412/udp", params.DiscoveryPort+1),
+				fmt.Sprintf("%d:32413/udp", params.DiscoveryPort+2),
+				fmt.Sprintf("%d:32414/udp", params.DiscoveryPort+3),
+				fmt.Sprintf("%d:32469/tcp", params.DLNAPort),
+				fmt.Sprintf("%d:1900/udp", params.DLNAPort+1),
+				fmt.Sprintf("%d:5353/udp", params.DLNAPort+2),
+			)
+		}
+	}
+	application := map[string]any{
+		"image":          definition.Image,
+		"container_name": definition.ContainerName,
+		"environment":    environment,
+		"volumes":        volumes,
+		"restart":        "unless-stopped",
+		"labels": map[string]string{
+			docker.ManagedLabel:    definition.Slug,
+			"com.hearthos.project": definition.Project,
+		},
+	}
+	if definition.Slug == PlexSlug && !plexUsesBridge(params) {
+		// On a bridge network Plex advertises the container address, which LAN
+		// clients cannot reach, so they fall back to the slow Plex Relay.
+		application["network_mode"] = "host"
+	} else {
+		application["ports"] = ports
 	}
 	document := map[string]any{
-		"services": map[string]any{
-			definition.Slug: map[string]any{
-				"image":          definition.Image,
-				"container_name": definition.ContainerName,
-				"environment":    environment,
-				"volumes":        volumes,
-				"ports":          ports,
-				"restart":        "unless-stopped",
-				"labels": map[string]string{
-					docker.ManagedLabel:    definition.Slug,
-					"com.hearthos.project": definition.Project,
-				},
-			},
-		},
+		"services": map[string]any{definition.Slug: application},
 	}
 	return yaml.Marshal(document)
 }

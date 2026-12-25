@@ -127,6 +127,7 @@ func TestInterruptedUpdateRollsBackOnStartup(t *testing.T) {
 	service, compose, client := newInstallTestService(t)
 	service.updateHealthTimeout = 20 * time.Millisecond
 	service.updatePollInterval = time.Millisecond
+	service.checkPort = allPortsAvailable
 	if _, err := service.Install(context.Background(), PlexSlug, testPlexParams(t, service.dataDir)); err != nil {
 		t.Fatal(err)
 	}

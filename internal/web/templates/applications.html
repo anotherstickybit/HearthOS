@@ -28,9 +28,7 @@
                 </div>
                 {{else}}
                 <div class="form-grid">
-                    <label class="field"><span>Веб-порт</span><input name="web_port" type="number" min="1" max="65535" value="{{.Params.WebPort}}" required><small>Веб-интерфейс Plex</small></label>
-                    <label class="field"><span>Порт обнаружения</span><input name="discovery_port" type="number" min="1" max="65532" value="{{.Params.DiscoveryPort}}" required><small>Также используются следующие три UDP-порта</small></label>
-                    <label class="field"><span>Порт DLNA</span><input name="dlna_port" type="number" min="1" max="65533" value="{{.Params.DLNAPort}}" required><small>Следующие два порта используются для DLNA UDP и Bonjour</small></label>
+                    <p class="field--wide">Plex работает в сети хоста и использует стандартные порты (веб-интерфейс — 32400), чтобы устройства в локальной сети подключались к нему напрямую.</p>
                     <label class="field"><span>Plex claim token</span><input name="claim_token" type="password" value="" autocomplete="off"><small>Необязательно; нужен только для первичной привязки сервера</small></label>
                     <label class="field field--wide"><span>Каталог конфигурации</span><input name="config_path" type="text" value="{{.Params.ConfigPath}}" required></label>
                     <label class="field field--wide"><span>Каталог транскодирования</span><input name="transcode_path" type="text" value="{{.Params.TranscodePath}}" required></label>
