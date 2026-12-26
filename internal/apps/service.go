@@ -44,13 +44,14 @@ type Service struct {
 	qbittorrentPollInterval time.Duration
 	updateHealthTimeout     time.Duration
 	updatePollInterval      time.Duration
+	checkPort               func(ctx context.Context, port int, protocol string) error
 	operationMu             sync.Mutex
 	installationMu          sync.RWMutex
 	installations           map[string]Installation
 }
 
 func NewService(client docker.Client) *Service {
-	return &Service{client: client, installations: make(map[string]Installation)}
+	return &Service{client: client, checkPort: checkPortAvailable, installations: make(map[string]Installation)}
 }
 
 func NewServiceWithCompose(client docker.Client, dataDir string, compose Compose, architecture string) (*Service, error) {
@@ -63,6 +64,7 @@ func NewServiceWithCompose(client docker.Client, dataDir string, compose Compose
 		compose:       compose,
 		dataDir:       absoluteDataDir,
 		architecture:  architecture,
+		checkPort:     checkPortAvailable,
 		installations: make(map[string]Installation),
 	}
 	if err := os.MkdirAll(absoluteDataDir, 0o755); err != nil {

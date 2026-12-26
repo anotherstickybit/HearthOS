@@ -31,6 +31,9 @@ func TestBuiltInApplicationInstallation(t *testing.T) {
 
 	for _, slug := range []string{QBittorrentSlug, PlexSlug} {
 		t.Run(slug, func(t *testing.T) {
+			if slug == PlexSlug && runtime.GOOS != "linux" {
+				t.Skip("Plex uses host networking, which needs a Linux Docker host")
+			}
 			definition := definitions[slug]
 			containers, err := client.List(ctx)
 			if err != nil {
@@ -76,6 +79,7 @@ func TestBuiltInApplicationInstallation(t *testing.T) {
 			if item.State != StateInstalled {
 				t.Fatalf("installation state = %s", item.State)
 			}
+			params.WebPort = item.Params.WebPort
 			if slug == QBittorrentSlug {
 				integration := settingsService.Get().QBittorrent
 				expectedURL := fmt.Sprintf("http://127.0.0.1:%d", params.WebPort)

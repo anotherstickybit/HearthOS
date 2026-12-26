@@ -173,26 +173,20 @@ func decodeInstallParams(w http.ResponseWriter, r *http.Request, slug string) (a
 		name   string
 		target *int
 	}{
-		{name: "web_port", target: &params.WebPort},
 		{name: "puid", target: &params.PUID},
 		{name: "pgid", target: &params.PGID},
 	}
-	switch slug {
-	case apps.QBittorrentSlug:
-		fields = append(fields, struct {
-			name   string
-			target *int
-		}{name: "torrent_port", target: &params.TorrentPort})
-	case apps.PlexSlug:
+	// Plex runs on the host network with fixed ports, so its form has none.
+	if slug == apps.QBittorrentSlug {
 		fields = append(fields,
 			struct {
 				name   string
 				target *int
-			}{name: "discovery_port", target: &params.DiscoveryPort},
+			}{name: "web_port", target: &params.WebPort},
 			struct {
 				name   string
 				target *int
-			}{name: "dlna_port", target: &params.DLNAPort},
+			}{name: "torrent_port", target: &params.TorrentPort},
 		)
 	}
 	for _, field := range fields {
