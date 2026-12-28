@@ -28,6 +28,9 @@ func TestSystemProviderCollectsMetricsAndNetworkThroughput(t *testing.T) {
 	provider.calls.diskUsage = func(context.Context, string) (*disk.UsageStat, error) {
 		return &disk.UsageStat{Total: 2000, Used: 500, Free: 1500, UsedPercent: 25}, nil
 	}
+	provider.calls.partitions = func(context.Context, bool) ([]disk.PartitionStat, error) {
+		return nil, nil
+	}
 	provider.calls.network = func(context.Context, bool) ([]gopsutilnet.IOCountersStat, error) {
 		return []gopsutilnet.IOCountersStat{counters}, nil
 	}
@@ -91,6 +94,9 @@ func TestSystemProviderReturnsPartialSnapshotOnFailures(t *testing.T) {
 		}
 		return &disk.UsageStat{Total: 100, Used: 40, Free: 60, UsedPercent: 40}, nil
 	}
+	provider.calls.partitions = func(context.Context, bool) ([]disk.PartitionStat, error) {
+		return nil, nil
+	}
 	provider.calls.network = func(context.Context, bool) ([]gopsutilnet.IOCountersStat, error) {
 		return nil, errors.New("network denied")
 	}
@@ -124,6 +130,7 @@ func TestSystemProviderReturnsPartialSnapshotOnFailures(t *testing.T) {
 func TestSystemProviderWithoutTemperatureSensorsIsDegraded(t *testing.T) {
 	provider := NewSystemProvider(nil)
 	provider.calls.temperatures = func(context.Context) ([]sensors.TemperatureStat, error) { return nil, nil }
+	provider.calls.partitions = func(context.Context, bool) ([]disk.PartitionStat, error) { return nil, nil }
 	snapshot, err := provider.Collect(context.Background())
 	if err != nil {
 		t.Fatalf("collect: %v", err)
@@ -131,6 +138,120 @@ func TestSystemProviderWithoutTemperatureSensorsIsDegraded(t *testing.T) {
 	if !hasDegradation(snapshot, "temperature") {
 		t.Fatalf("degradations = %+v", snapshot.Degradations)
 	}
+}
+
+func TestSystemProviderCollectsDisksMountedUnderMnt(t *testing.T) {
+	provider := newMountedDiskTestProvider(
+		[]string{"/", "/mnt/data"},
+		func(context.Context, bool) ([]disk.PartitionStat, error) {
+			return []disk.PartitionStat{
+				{Device: "/dev/sda1", Mountpoint: "/"},
+				{Device: "/dev/sdb1", Mountpoint: "/mnt/data"},
+				{Device: "/dev/sdc1", Mountpoint: "/mnt/media"},
+				{Device: "/dev/sdd1", Mountpoint: "/mnt"},
+				{Device: "/dev/sde1", Mountpoint: "/home"},
+				{Device: "/dev/sdf1", Mountpoint: "/mntbackup"},
+			}, nil
+		},
+		func(context.Context, string) (*disk.UsageStat, error) {
+			return &disk.UsageStat{Total: 1000, Used: 250, Free: 750, UsedPercent: 25}, nil
+		},
+	)
+
+	snapshot, err := provider.Collect(context.Background())
+	if err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	if snapshot.Degraded {
+		t.Fatalf("unexpected degradation: %+v", snapshot.Degradations)
+	}
+	// Configured paths keep their order; discovered /mnt mounts are sorted
+	// and deduplicated against the configured paths. /home and /mntbackup
+	// must not match the /mnt prefix.
+	want := []string{"/", "/mnt/data", "/mnt", "/mnt/media"}
+	if len(snapshot.Disks) != len(want) {
+		t.Fatalf("disks = %+v, want %d entries", snapshot.Disks, len(want))
+	}
+	for index, path := range want {
+		diskStat := snapshot.Disks[index]
+		if diskStat.Path != path || !diskStat.Available || diskStat.TotalBytes != 1000 || diskStat.FreeBytes != 750 || diskStat.UsagePercent != 25 {
+			t.Errorf("disk %d = %+v, want path %q", index, diskStat, path)
+		}
+	}
+}
+
+func TestSystemProviderHandlesMountedDiskFailures(t *testing.T) {
+	t.Run("partition scan fails", func(t *testing.T) {
+		provider := newMountedDiskTestProvider(
+			[]string{"/"},
+			func(context.Context, bool) ([]disk.PartitionStat, error) {
+				return nil, errors.New("proc denied")
+			},
+			func(context.Context, string) (*disk.UsageStat, error) {
+				return &disk.UsageStat{Total: 100, Used: 40, Free: 60, UsedPercent: 40}, nil
+			},
+		)
+		snapshot, err := provider.Collect(context.Background())
+		if err != nil {
+			t.Fatalf("collect returned a fatal error: %v", err)
+		}
+		if len(snapshot.Disks) != 1 || snapshot.Disks[0].Path != "/" {
+			t.Fatalf("disks = %+v, want only the configured path", snapshot.Disks)
+		}
+		if !hasDegradation(snapshot, "disk") {
+			t.Errorf("missing disk degradation: %+v", snapshot.Degradations)
+		}
+	})
+
+	t.Run("mounted disk usage fails", func(t *testing.T) {
+		provider := newMountedDiskTestProvider(
+			[]string{"/"},
+			func(context.Context, bool) ([]disk.PartitionStat, error) {
+				return []disk.PartitionStat{{Device: "/dev/sdc1", Mountpoint: "/mnt/broken"}}, nil
+			},
+			func(_ context.Context, path string) (*disk.UsageStat, error) {
+				if path == "/mnt/broken" {
+					return nil, errors.New("permission denied")
+				}
+				return &disk.UsageStat{Total: 100, Used: 40, Free: 60, UsedPercent: 40}, nil
+			},
+		)
+		snapshot, err := provider.Collect(context.Background())
+		if err != nil {
+			t.Fatalf("collect returned a fatal error: %v", err)
+		}
+		if len(snapshot.Disks) != 2 || snapshot.Disks[1].Path != "/mnt/broken" || snapshot.Disks[1].Available || snapshot.Disks[1].Error == "" {
+			t.Fatalf("disks = %+v, want the failed mount reported", snapshot.Disks)
+		}
+		if !hasDegradation(snapshot, "disk") {
+			t.Errorf("missing disk degradation: %+v", snapshot.Degradations)
+		}
+	})
+}
+
+// newMountedDiskTestProvider builds a provider with neutral stubs for every
+// system call except partitions and diskUsage, which the test controls.
+func newMountedDiskTestProvider(diskPaths []string, partitions func(context.Context, bool) ([]disk.PartitionStat, error), usage func(context.Context, string) (*disk.UsageStat, error)) *SystemProvider {
+	provider := NewSystemProvider(diskPaths)
+	provider.calls.cpuPercent = func(context.Context, time.Duration, bool) ([]float64, error) {
+		return []float64{10}, nil
+	}
+	provider.calls.cpuCounts = func(context.Context, bool) (int, error) { return 4, nil }
+	provider.calls.memory = func(context.Context) (*mem.VirtualMemoryStat, error) {
+		return &mem.VirtualMemoryStat{Total: 100, Used: 40, Available: 60, UsedPercent: 40}, nil
+	}
+	provider.calls.diskUsage = usage
+	provider.calls.partitions = partitions
+	provider.calls.network = func(context.Context, bool) ([]gopsutilnet.IOCountersStat, error) {
+		return []gopsutilnet.IOCountersStat{{}}, nil
+	}
+	provider.calls.temperatures = func(context.Context) ([]sensors.TemperatureStat, error) {
+		return []sensors.TemperatureStat{{SensorKey: "cpu", Temperature: 40}}, nil
+	}
+	provider.calls.hostInfo = func(context.Context) (*host.InfoStat, error) {
+		return &host.InfoStat{Hostname: "server"}, nil
+	}
+	return provider
 }
 
 func TestCounterRateHandlesResetAndInvalidElapsedTime(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,11 +18,17 @@ import (
 	"github.com/shirou/gopsutil/v4/sensors"
 )
 
+// mountedDiskRoot is the directory where externally mounted disks (USB drives,
+// secondary volumes) are expected; their mounts are discovered automatically
+// and reported alongside the configured disk paths.
+const mountedDiskRoot = "/mnt"
+
 type systemCalls struct {
 	cpuPercent   func(context.Context, time.Duration, bool) ([]float64, error)
 	cpuCounts    func(context.Context, bool) (int, error)
 	memory       func(context.Context) (*mem.VirtualMemoryStat, error)
 	diskUsage    func(context.Context, string) (*disk.UsageStat, error)
+	partitions   func(context.Context, bool) ([]disk.PartitionStat, error)
 	network      func(context.Context, bool) ([]gopsutilnet.IOCountersStat, error)
 	temperatures func(context.Context) ([]sensors.TemperatureStat, error)
 	hostInfo     func(context.Context) (*host.InfoStat, error)
@@ -53,6 +60,7 @@ func NewSystemProvider(diskPaths []string) *SystemProvider {
 			cpuCounts:    cpu.CountsWithContext,
 			memory:       mem.VirtualMemoryWithContext,
 			diskUsage:    disk.UsageWithContext,
+			partitions:   disk.PartitionsWithContext,
 			network:      gopsutilnet.IOCountersWithContext,
 			temperatures: sensors.TemperaturesWithContext,
 			hostInfo:     host.InfoWithContext,
@@ -118,6 +126,8 @@ func (provider *SystemProvider) Collect(ctx context.Context) (Snapshot, error) {
 		})
 	}
 
+	provider.collectMountedDisks(ctx, &snapshot)
+
 	counters, err := provider.calls.network(ctx, false)
 	if err != nil || len(counters) == 0 {
 		provider.degrade(&snapshot, "network", "Network counters are unavailable", err)
@@ -158,6 +168,51 @@ func (provider *SystemProvider) Collect(ctx context.Context) (Snapshot, error) {
 
 	snapshot.Degraded = len(snapshot.Degradations) > 0
 	return snapshot, nil
+}
+
+// collectMountedDisks discovers real disks mounted under mountedDiskRoot and
+// appends their usage to the snapshot, skipping mounts already covered by the
+// configured disk paths.
+func (provider *SystemProvider) collectMountedDisks(ctx context.Context, snapshot *Snapshot) {
+	partitions, err := provider.calls.partitions(ctx, false)
+	if err != nil {
+		provider.degrade(snapshot, "disk", "Mounted disks are unavailable", err)
+		return
+	}
+	collected := make(map[string]bool, len(snapshot.Disks))
+	for _, existing := range snapshot.Disks {
+		collected[existing.Path] = true
+	}
+	mounts := make([]string, 0, len(partitions))
+	for _, partition := range partitions {
+		mount := partition.Mountpoint
+		if !isMountedDiskPath(mount) || collected[mount] {
+			continue
+		}
+		collected[mount] = true
+		mounts = append(mounts, mount)
+	}
+	slices.Sort(mounts)
+	for _, mount := range mounts {
+		usage, err := provider.calls.diskUsage(ctx, mount)
+		if err != nil {
+			snapshot.Disks = append(snapshot.Disks, DiskStat{Path: mount, Error: err.Error()})
+			provider.degrade(snapshot, "disk", fmt.Sprintf("Disk %s is unavailable", mount), err)
+			continue
+		}
+		snapshot.Disks = append(snapshot.Disks, DiskStat{
+			Path:         mount,
+			Available:    true,
+			TotalBytes:   usage.Total,
+			UsedBytes:    usage.Used,
+			FreeBytes:    usage.Free,
+			UsagePercent: normalizePercent(usage.UsedPercent),
+		})
+	}
+}
+
+func isMountedDiskPath(mountpoint string) bool {
+	return mountpoint == mountedDiskRoot || strings.HasPrefix(mountpoint, mountedDiskRoot+"/")
 }
 
 func (provider *SystemProvider) networkSnapshot(now time.Time, counters gopsutilnet.IOCountersStat) NetworkStat {

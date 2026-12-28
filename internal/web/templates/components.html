@@ -39,6 +39,11 @@
     <strong class="metric-card__value">{{.Value}}</strong>
     <span class="metric-card__detail" title="{{.Detail}}">{{.Detail}}</span>
     {{template "progress-bar" dict "Percent" .Percent "Tone" .Tone "Label" .Label}}
+    {{if .Disks}}<div class="metric-card__disks" data-metric-disks>{{range .Disks}}<div class="metric-card__disk">
+        <div class="metric-card__disk-heading"><span class="metric-card__disk-path">{{.Path}}</span>{{if .Error}}<span class="badge badge--danger">Недоступен</span>{{else}}<span>{{.Percent}}%</span>{{end}}</div>
+        {{if .Error}}<small class="metric-card__disk-error">{{.Error}}</small>{{else}}<div class="metric-card__disk-meta"><span>{{.Used}} из {{.Total}}</span><span>Свободно {{.Free}}</span></div>
+        {{template "progress-bar" dict "Percent" .Percent "Tone" "blue" "Label" .Path}}{{end}}
+    </div>{{end}}</div>{{end}}
 </article>{{end}}
 
 {{define "status-badge"}}<span class="badge badge--{{.Tone}}"><span class="badge__dot"></span>{{.Label}}</span>{{end}}
