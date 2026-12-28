@@ -1120,6 +1120,10 @@ tbody tr:not(.table-message):hover > td {
     margin-bottom: 0;
 }
 
+.download-limits {
+    margin-bottom: var(--space-4);
+}
+
 .torrent-file-form {
     margin-bottom: var(--space-4);
 }
@@ -1314,6 +1318,7 @@ input:read-only {
     align-items: flex-start;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-md);
     background: var(--surface-hover);

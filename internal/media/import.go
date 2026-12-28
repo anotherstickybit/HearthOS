@@ -76,6 +76,10 @@ func (service *Service) importTorrent(ctx context.Context, item torrent.Torrent)
 		}
 	}
 
+	if sameFilePath(record.SourcePath, record.DestinationPath) {
+		return service.importInPlace(ctx, record)
+	}
+
 	fingerprint, err := fingerprintPath(record.SourcePath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return service.failImport(record, importFailureMessage(err), err)
@@ -172,6 +176,17 @@ func (service *Service) recoverDestination(ctx context.Context, record ImportRec
 	if err := os.RemoveAll(record.SourcePath); err != nil {
 		return service.failImport(record, "Копия проверена, но источник не удалён. Повторите импорт после исправления прав.", err)
 	}
+	return service.completeImport(ctx, record)
+}
+
+func (service *Service) importInPlace(ctx context.Context, record ImportRecord) error {
+	fingerprint, err := fingerprintPath(record.SourcePath)
+	if err != nil {
+		return service.failImport(record, "Содержимое загрузки не найдено.", err)
+	}
+	record.Fingerprint = fingerprint.value
+	record.Size = fingerprint.size
+	record.Kind = fingerprint.kind
 	return service.completeImport(ctx, record)
 }
 
@@ -420,4 +435,22 @@ func importFailureMessage(err error) string {
 func pathWithin(root, candidate string) bool {
 	relative, err := filepath.Rel(filepath.Clean(root), filepath.Clean(candidate))
 	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func sameFilePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	canonicalA, err := filepath.EvalSymlinks(filepath.Clean(a))
+	if err != nil {
+		return false
+	}
+	canonicalB, err := filepath.EvalSymlinks(filepath.Clean(b))
+	if err != nil {
+		return false
+	}
+	return canonicalA == canonicalB
 }

@@ -257,8 +257,21 @@ document.addEventListener('alpine:init', () => {
         destroy() {
             clearInterval(this.timer);
         },
+        hasPendingInput() {
+            const fileInput = this.$root.querySelector('input[type="file"]');
+            if (fileInput && fileInput.files.length > 0) return true;
+            for (const input of this.$root.querySelectorAll('input:not([type="file"])')) {
+                if (input.value !== input.defaultValue) return true;
+            }
+            for (const select of this.$root.querySelectorAll('select')) {
+                const defaultOption = Array.from(select.options).find((option) => option.defaultSelected) || select.options[0];
+                if (select.value !== (defaultOption ? defaultOption.value : '')) return true;
+            }
+            return false;
+        },
         async refresh() {
-            if (this.refreshing || document.hidden || this.$root.querySelector(':focus, details[open]')) return;
+            if (this.refreshing || document.hidden || !document.hasFocus()) return;
+            if (this.hasPendingInput() || this.$root.querySelector(':focus, details[open]')) return;
             this.refreshing = true;
             try {
                 await htmx.ajax('GET', '/downloads', { target: '#page-content', swap: 'innerHTML' });
