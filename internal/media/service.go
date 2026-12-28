@@ -119,14 +119,15 @@ func (service *Service) AddMagnet(ctx context.Context, magnet, category string) 
 	if !validHash(infoHash) {
 		return userError("Magnet-ссылка должна содержать корректный BitTorrent info-hash.", domain.ErrValidation)
 	}
-	if _, err := service.mappingForCategory(category); err != nil {
+	mapping, err := service.mappingForCategory(category)
+	if err != nil {
 		return err
 	}
 	client, err := service.torrentClient()
 	if err != nil {
 		return err
 	}
-	if err := client.AddMagnet(ctx, magnet, torrent.AddOptions{Category: category}); err != nil {
+	if err := client.AddMagnet(ctx, magnet, torrent.AddOptions{Category: category, SavePath: rootForCategory(mapping, category)}); err != nil {
 		return service.torrentError(err)
 	}
 	return nil
@@ -136,14 +137,15 @@ func (service *Service) AddFile(ctx context.Context, name string, contents io.Re
 	if !strings.EqualFold(filepath.Ext(name), ".torrent") || strings.ContainsAny(name, "/\\\x00") {
 		return userError("Выберите файл с расширением .torrent.", domain.ErrValidation)
 	}
-	if _, err := service.mappingForCategory(category); err != nil {
+	mapping, err := service.mappingForCategory(category)
+	if err != nil {
 		return err
 	}
 	client, err := service.torrentClient()
 	if err != nil {
 		return err
 	}
-	if err := client.AddFile(ctx, name, contents, torrent.AddOptions{Category: category}); err != nil {
+	if err := client.AddFile(ctx, name, contents, torrent.AddOptions{Category: category, SavePath: rootForCategory(mapping, category)}); err != nil {
 		return service.torrentError(err)
 	}
 	return nil
@@ -372,6 +374,13 @@ func (service *Service) mappingForCategory(category string) (settings.MediaMappi
 		return mapping, nil
 	}
 	return settings.MediaMapping{}, userError("Выберите настроенную категорию фильмов или сериалов.", domain.ErrValidation)
+}
+
+func rootForCategory(mapping settings.MediaMapping, category string) string {
+	if category == mapping.SeriesCategory {
+		return mapping.SeriesRoot
+	}
+	return mapping.MoviesRoot
 }
 
 func (service *Service) torrentClient() (torrent.Client, error) {

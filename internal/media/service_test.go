@@ -112,6 +112,67 @@ func TestCompletedDownloadImportsScansAndSurvivesRestart(t *testing.T) {
 	}
 }
 
+func TestAddFileAndMagnetUseCategoryRootAsSavePath(t *testing.T) {
+	fixture := newMediaFixture(t)
+	moviesRoot := filepath.Join(fixture.root, "movies")
+	seriesRoot := filepath.Join(fixture.root, "series")
+
+	if err := fixture.service.AddFile(context.Background(), "Sample.Movie.torrent", strings.NewReader("torrent-data"), "movies"); err != nil {
+		t.Fatalf("AddFile() = %v", err)
+	}
+	if err := fixture.service.AddMagnet(context.Background(), "magnet:?xt=urn:btih:"+testHash, "series"); err != nil {
+		t.Fatalf("AddMagnet() = %v", err)
+	}
+
+	items, err := fixture.torrents.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	byCategory := map[string]string{}
+	for _, item := range items {
+		byCategory[item.Category] = item.SavePath
+	}
+	if byCategory["movies"] != moviesRoot {
+		t.Fatalf("movies save path = %q, want %q", byCategory["movies"], moviesRoot)
+	}
+	if byCategory["series"] != seriesRoot {
+		t.Fatalf("series save path = %q, want %q", byCategory["series"], seriesRoot)
+	}
+}
+
+func TestDownloadAlreadyInLibraryIsMarkedImportedWithoutMove(t *testing.T) {
+	fixture := newMediaFixture(t)
+	movieDir := filepath.Join(fixture.root, "movies")
+	if err := os.MkdirAll(movieDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(movieDir, "Sample.Movie.mkv")
+	contents := []byte("small legal sample video")
+	if err := os.WriteFile(source, contents, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	completed := fixture.completed(source)
+	completed.SavePath = movieDir
+	fixture.torrents.Put(completed)
+
+	if err := fixture.service.ProcessOnce(context.Background()); err != nil {
+		t.Fatalf("ProcessOnce() = %v", err)
+	}
+	if kept, err := os.ReadFile(source); err != nil || string(kept) != string(contents) {
+		t.Fatalf("library file = %q, %v", kept, err)
+	}
+	if len(fixture.plex.Scans) != 1 || fixture.plex.Scans[0] != "1" {
+		t.Fatalf("Plex scans = %v", fixture.plex.Scans)
+	}
+	records := fixture.service.Imports()
+	if len(records) != 1 || records[0].State != ImportImported || records[0].ScannedAt.IsZero() {
+		t.Fatalf("records = %+v", records)
+	}
+	if err := fixture.service.ProcessOnce(context.Background()); err != nil || len(fixture.plex.Scans) != 1 {
+		t.Fatalf("idempotent pass: scans = %v, err = %v", fixture.plex.Scans, err)
+	}
+}
+
 func TestRestartRecoversCompletedRenameWithoutDuplicate(t *testing.T) {
 	fixture := newMediaFixture(t)
 	source := filepath.Join(fixture.download, "Recovered.mkv")
