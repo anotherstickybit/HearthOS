@@ -72,6 +72,16 @@ type metricView struct {
 	Percent   int
 	Tone      string
 	Available bool
+	Disks     []metricDiskView
+}
+
+type metricDiskView struct {
+	Path    string
+	Used    string
+	Total   string
+	Free    string
+	Percent int
+	Error   string
 }
 
 type systemView struct {
@@ -646,6 +656,14 @@ func formatApplicationPorts(ports []docker.Port) string {
 	return strings.Join(values, ", ")
 }
 
+// isStorageWidgetDisk reports whether a disk belongs in the dashboard storage
+// widget: the root filesystem and externally mounted disks under /mnt. Other
+// paths (e.g. the data directory /var/lib/hearthos) live on a filesystem that
+// is already reported and would only duplicate it.
+func isStorageWidgetDisk(path string) bool {
+	return path == "/" || path == "/mnt" || strings.HasPrefix(path, "/mnt/")
+}
+
 func newMetricViews(snapshot metrics.Snapshot) []metricView {
 	temperature := "Температура недоступна"
 	if len(snapshot.Temperatures) > 0 {
@@ -664,15 +682,29 @@ func newMetricViews(snapshot metrics.Snapshot) []metricView {
 	}
 
 	var disk metrics.DiskStat
-	for _, candidate := range snapshot.Disks {
-		if candidate.Available {
-			disk = candidate
-			break
-		}
-	}
 	diskValue := "Нет данных"
 	diskDetail := "Диски недоступны"
-	if disk.Available {
+	diskViews := []metricDiskView{}
+	primaryFound := false
+	for _, candidate := range snapshot.Disks {
+		if !isStorageWidgetDisk(candidate.Path) {
+			continue
+		}
+		if candidate.Available && !primaryFound {
+			primaryFound = true
+			disk = candidate
+			continue
+		}
+		row := metricDiskView{Path: candidate.Path, Error: candidate.Error}
+		if candidate.Available {
+			row.Used = formatBytes(candidate.UsedBytes)
+			row.Total = formatBytes(candidate.TotalBytes)
+			row.Free = formatBytes(candidate.FreeBytes)
+			row.Percent = roundedPercent(candidate.UsagePercent)
+		}
+		diskViews = append(diskViews, row)
+	}
+	if primaryFound {
 		diskValue = formatBytes(disk.UsedBytes) + " / " + formatBytes(disk.TotalBytes)
 		diskDetail = "Свободно " + formatBytes(disk.FreeBytes) + " · " + disk.Path
 	}
@@ -690,7 +722,7 @@ func newMetricViews(snapshot metrics.Snapshot) []metricView {
 	return []metricView{
 		{Key: "cpu", Label: "Процессор", Value: percentValue(snapshot.CPU.Available, snapshot.CPU.UsagePercent), Detail: cpuDetail, Icon: "cpu", Percent: roundedPercent(snapshot.CPU.UsagePercent), Tone: "accent", Available: snapshot.CPU.Available},
 		{Key: "memory", Label: "Память", Value: memoryValue, Detail: memoryDetail, Icon: "memory", Percent: roundedPercent(snapshot.Memory.UsagePercent), Tone: "purple", Available: snapshot.Memory.Available},
-		{Key: "disk", Label: "Хранилище", Value: diskValue, Detail: diskDetail, Icon: "drive", Percent: roundedPercent(disk.UsagePercent), Tone: "blue", Available: disk.Available},
+		{Key: "disk", Label: "Хранилище", Value: diskValue, Detail: diskDetail, Icon: "drive", Percent: roundedPercent(disk.UsagePercent), Tone: "blue", Available: disk.Available, Disks: diskViews},
 		{Key: "network", Label: "Сеть", Value: networkValue, Detail: networkDetail, Icon: "network", Percent: roundedPercent(networkPercent), Tone: "green", Available: snapshot.Network.Available},
 	}
 }

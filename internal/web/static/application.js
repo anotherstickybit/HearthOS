@@ -185,7 +185,8 @@ document.addEventListener('alpine:init', () => {
                 memory.usage_percent,
             );
 
-            const disk = snapshot.disks?.find((item) => item.available);
+            const disks = this.storageWidgetDisks(snapshot.disks);
+            const disk = disks.find((item) => item.available);
             this.setMetric(
                 'disk',
                 Boolean(disk),
@@ -193,6 +194,7 @@ document.addEventListener('alpine:init', () => {
                 disk ? `Свободно ${this.bytes(disk.free_bytes)} · ${disk.path}` : 'Диски недоступны',
                 disk?.usage_percent || 0,
             );
+            this.setMetricDisks(disks);
 
             const network = snapshot.network;
             const totalRate = network.receive_bytes_per_second + network.transmit_bytes_per_second;
@@ -221,6 +223,86 @@ document.addEventListener('alpine:init', () => {
             const progress = card.querySelector('.progress');
             progress.setAttribute('aria-valuenow', String(Math.round(normalized)));
             card.querySelector('.progress__value').style.width = `${normalized}%`;
+        },
+        // The storage widget shows the root filesystem and disks mounted under
+        // /mnt; other paths (e.g. the data directory) duplicate an already
+        // reported filesystem and are omitted. Mirrors isStorageWidgetDisk in
+        // internal/server/views.go.
+        storageWidgetDisks(disks) {
+            return (disks || []).filter((disk) => {
+                const path = disk?.path || '';
+                return path === '/' || path === '/mnt' || path.startsWith('/mnt/');
+            });
+        },
+        setMetricDisks(disks) {
+            const card = this.$root.querySelector('[data-metric-card="disk"]');
+            if (!card) return;
+            let primarySeen = false;
+            const rows = [];
+            for (const disk of disks || []) {
+                if (disk && disk.available && !primarySeen) {
+                    primarySeen = true;
+                    continue;
+                }
+                rows.push(disk);
+            }
+            let container = card.querySelector('[data-metric-disks]');
+            if (rows.length === 0) {
+                if (container) container.remove();
+                return;
+            }
+            if (!container) {
+                container = document.createElement('div');
+                container.className = 'metric-card__disks';
+                container.setAttribute('data-metric-disks', '');
+                card.querySelector('.progress').insertAdjacentElement('afterend', container);
+            }
+            container.replaceChildren(...rows.map((disk) => this.buildDiskRow(disk)));
+        },
+        buildDiskRow(disk) {
+            const row = document.createElement('div');
+            row.className = 'metric-card__disk';
+            const heading = document.createElement('div');
+            heading.className = 'metric-card__disk-heading';
+            const path = document.createElement('span');
+            path.className = 'metric-card__disk-path';
+            path.textContent = disk.path || '';
+            heading.append(path);
+            const normalized = Math.max(0, Math.min(100, Number.isFinite(disk.usage_percent) ? disk.usage_percent : 0));
+            if (!disk.available) {
+                const badge = document.createElement('span');
+                badge.className = 'badge badge--danger';
+                badge.textContent = 'Недоступен';
+                heading.append(badge);
+                const error = document.createElement('small');
+                error.className = 'metric-card__disk-error';
+                error.textContent = disk.error || '';
+                row.append(heading, error);
+                return row;
+            }
+            const percent = document.createElement('span');
+            percent.textContent = `${Math.round(normalized)}%`;
+            heading.append(percent);
+            const meta = document.createElement('div');
+            meta.className = 'metric-card__disk-meta';
+            const used = document.createElement('span');
+            used.textContent = `${this.bytes(disk.used_bytes)} из ${this.bytes(disk.total_bytes)}`;
+            const free = document.createElement('span');
+            free.textContent = `Свободно ${this.bytes(disk.free_bytes)}`;
+            meta.append(used, free);
+            const progress = document.createElement('div');
+            progress.className = 'progress';
+            progress.setAttribute('role', 'progressbar');
+            progress.setAttribute('aria-label', disk.path || '');
+            progress.setAttribute('aria-valuemin', '0');
+            progress.setAttribute('aria-valuemax', '100');
+            progress.setAttribute('aria-valuenow', String(Math.round(normalized)));
+            const value = document.createElement('span');
+            value.className = 'progress__value progress__value--blue';
+            value.style.width = `${Math.round(normalized)}%`;
+            progress.append(value);
+            row.append(heading, meta, progress);
+            return row;
         },
         setSystem(key, value) {
             const element = this.$root.querySelector(`[data-system="${key}"]`);

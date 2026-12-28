@@ -12,8 +12,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"hearthos/internal/domain"
+	"hearthos/internal/metrics"
 
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -106,6 +108,41 @@ func TestPageDisplaysConfiguredVersion(t *testing.T) {
 	}
 	if expected := `<span class="version">HearthOS 0.9.0-rc.1</span>`; !strings.Contains(response.Body.String(), expected) {
 		t.Errorf("response does not contain %q", expected)
+	}
+}
+
+func TestDashboardDisplaysMountedDisks(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	snapshot := metrics.Snapshot{
+		Disks: []metrics.DiskStat{
+			{Path: "/", Available: true, TotalBytes: 2048, UsedBytes: 512, FreeBytes: 1536, UsagePercent: 25},
+			{Path: "/mnt/media", Available: true, TotalBytes: 4096, UsedBytes: 1024, FreeBytes: 3072, UsagePercent: 25},
+			{Path: "/mnt/offline", Error: "permission denied"},
+		},
+	}
+	handler, err := NewHandler(Options{Logger: logger, Metrics: metrics.NewService(metrics.NewFakeProvider(snapshot), time.Second)})
+	if err != nil {
+		t.Fatalf("create handler: %v", err)
+	}
+
+	response := performRequest(handler, http.MethodGet, "/dashboard")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	for _, expected := range []string{
+		`data-metric-card="disk"`,
+		`data-metric-disks`,
+		"/mnt/media",
+		"1,0 КБ из 4,0 КБ",
+		"Свободно 3,0 КБ",
+		"/mnt/offline",
+		"Недоступен",
+		"permission denied",
+	} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("dashboard does not contain %q", expected)
+		}
 	}
 }
 
