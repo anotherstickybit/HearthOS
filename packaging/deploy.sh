@@ -40,4 +40,6 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 scp -- "$archive" "$target:$remote_dir/"
-ssh -- "$target" "tar -xzf '$remote_dir/$archive_name' -C '$remote_dir' && sudo '$remote_dir/$release_name/install.sh'"
+# -t forces a pseudo-terminal so the remote "sudo install.sh" can prompt for
+# the password; without a tty sudo aborts with "a terminal is required".
+ssh -t -- "$target" "tar -xzf '$remote_dir/$archive_name' -C '$remote_dir' && sudo '$remote_dir/$release_name/install.sh'"
